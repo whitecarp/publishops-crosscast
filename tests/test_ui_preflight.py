@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from video_publisher import core, ui_preflight
+from video_publisher import core, text_hints, ui_preflight
 from video_publisher.core import PLATFORMS, VpubError, X_POST_LIMIT, load_plan, title_limit, x_post_text, x_weighted_length
 from video_publisher.ui_preflight import angle_brackets, preflight, x_overflow
 
@@ -16,16 +16,16 @@ def checks(result, platform):
 
 
 class HintShapeTests(unittest.TestCase):
-    """The stand-ins return exactly the shapes of the shared text_hints helpers, so either can sit behind the composer."""
+    """The composer uses the shared text_hints helpers, so it names the same characters and numbers as the CLI's refusals."""
 
     def test_an_arrow_is_found_where_an_editor_would_show_it_with_one_character_to_write_instead(self):
         found = angle_brackets("第一行\nA -> B")
-        self.assertEqual([{"char": ">", "index": 7, "line": 2, "column": 4, "context": "第一行 A -> B", "suggestion": "→"}], found)
+        self.assertEqual([{"char": ">", "index": 7, "line": 2, "column": 4, "context": "A -> B", "suggestion": "→"}], found)
         self.assertEqual({"char", "index", "line", "column", "context", "suggestion"}, set(found[0]))
 
     def test_each_bracket_gets_the_character_that_reads_the_same(self):
-        cases = {"a <- b": ["←"], "a <-> b": ["↔", "↔"], "x >= 1": ["≥"], "x <= 1": ["≤"], "a => b": ["⇒"], "<<书名>>": ["«", "«", "»", "»"],
-                 "1 < 2": ["‹"], "2 > 1": ["›"], "<b>": ["‹", "›"], "--> next": ["→"]}
+        cases = {"a <- b": ["←"], "a <-> b": ["↔", "↔"], "x >= 1": ["≥"], "x <= 1": ["≤"], "a => b": ["⇒"], "<<书名>>": ["", "", "", ""],
+                 "1 < 2": [""], "2 > 1": [""], "<b>": ["", ""], "--> next": ["→"], "a <== b": ["⇐"]}
         for text, expected in cases.items():
             with self.subTest(text=text):
                 self.assertEqual(expected, [hint["suggestion"] for hint in angle_brackets(text)])
@@ -36,12 +36,14 @@ class HintShapeTests(unittest.TestCase):
         self.assertEqual((2, 1, 41), (hint["line"], hint["column"], hint["index"]))
         self.assertNotIn("\n", hint["context"])
         self.assertIn("<", hint["context"])
-        self.assertLessEqual(len(hint["context"]), 2 * ui_preflight.CONTEXT + 1)
+        self.assertLessEqual(len(hint["context"]), 24)
+        self.assertIs(ui_preflight.angle_brackets, text_hints.angle_brackets)
+        self.assertIs(ui_preflight.x_overflow, text_hints.x_overflow)
 
     def test_x_overflow_says_what_is_left_or_how_far_over(self):
         self.assertEqual({"count": 60, "limit": 280, "over": 0, "remaining": 220}, x_overflow(60, 280))
         self.assertEqual({"count": 280, "limit": 280, "over": 0, "remaining": 0}, x_overflow(280, 280))
-        self.assertEqual({"count": 293, "limit": 280, "over": 13, "remaining": 0}, x_overflow(293, 280))
+        self.assertEqual({"count": 293, "limit": 280, "over": 13, "remaining": -13}, x_overflow(293, 280))
 
 
 class ComposerTests(unittest.TestCase):
@@ -57,7 +59,7 @@ class ComposerTests(unittest.TestCase):
         found = checks(result, "youtube")
         self.assertFalse(result["ok"])
         self.assertEqual([("→", 1, 5)], [(hint["suggestion"], hint["line"], hint["column"]) for hint in found["title_angle_brackets"]["hints"]])
-        self.assertEqual([("<", 2, 3, "‹"), (">", 2, 6, "›")],
+        self.assertEqual([("<", 2, 3, ""), (">", 2, 6, "")],
                          [(hint["char"], hint["line"], hint["column"], hint["suggestion"]) for hint in found["description_angle_brackets"]["hints"]])
         self.assertTrue(checks(preflight({"title": "春天 → 夏天", "platforms": ["youtube"]}), "youtube")["title_angle_brackets"]["ok"])
 

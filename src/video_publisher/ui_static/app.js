@@ -226,6 +226,7 @@
       hint_replace: '把',
       hint_with: '改成',
       hint_context: '附近：{context}',
+      hint_remove: '删掉它，或换成 ‹ › 这类相似符号',
       post_preview: '会发出的帖子',
       composer_no_save: '预检只计算，不保存方案，也不会发布。要发布，请在命令行运行 vpub prepare，再运行 vpub go；它们会再检查一次，并要你确认。',
       sec_folders: '本机文件夹',
@@ -486,6 +487,7 @@
       hint_replace: 'replace',
       hint_with: 'with',
       hint_context: 'near: {context}',
+      hint_remove: 'remove it, or use a look-alike such as ‹ ›',
       post_preview: 'The post that would go out',
       composer_no_save: 'Preflight only counts; it saves no plan and publishes nothing. To publish, run vpub prepare and then vpub go in the command line; they check again and ask for your yes.',
       sec_folders: 'Folders on this computer',
@@ -997,12 +999,15 @@
   }
 
   // An arrow or a comparison is suggested as one character for the whole sequence, so that sequence is what the hint shows.
-  const SEQUENCES = { '→': '->', '←': '<-', '↔': '<->', '⇔': '<=>', '⇒': '=>', '≤': '<=', '≥': '>=', '«': '<<', '»': '>>' };
+  // A lone bracket has no one-character twin (its suggestion is empty), so the advice is to remove it or use a look-alike.
+  const SEQUENCES = { '→': '->', '←': '<-', '↔': '<->', '⇔': '<=>', '⇒': '=>', '⇐': '<==', '≤': '<=', '≥': '>=' };
   function hints(item) {
     return h('ul', { class: 'hint-list' }, item.hints.map((hint) => h('li', { 'data-suggestion': hint.suggestion },
-      t('hint_at', { line: hint.line, column: hint.column }), ' ', t('hint_replace'), ' ',
-      h('span', { class: 'swap' }, SEQUENCES[hint.suggestion] || hint.char), ' ', t('hint_with'), ' ',
-      h('span', { class: 'swap' }, hint.suggestion),
+      t('hint_at', { line: hint.line, column: hint.column }), ' ',
+      ...(hint.suggestion
+        ? [t('hint_replace'), ' ', h('span', { class: 'swap' }, SEQUENCES[hint.suggestion] || hint.char), ' ', t('hint_with'), ' ',
+          h('span', { class: 'swap' }, hint.suggestion)]
+        : [h('span', { class: 'swap' }, hint.char), ' ', t('hint_remove')]),
       h('span', { class: 'detail' }, t('hint_context', { context: hint.context })))));
   }
 
