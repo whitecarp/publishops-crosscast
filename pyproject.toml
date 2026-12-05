@@ -58,6 +58,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 bili_cli = ["LICENSE", "_skills/**/*"]
+video_publisher = ["ui_static/*.html", "ui_static/*.css", "ui_static/*.js", "ui_static/*.svg"]
 
 [tool.setuptools.data-files]
 "share/publishops-crosscast" = ["NOTICE.md", "README.md", "README_EN.md", "README_ZH_TW.md"]

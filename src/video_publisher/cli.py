@@ -559,7 +559,7 @@ def template(video, content_language="und", ai_generated=True):
 # The order a newcomer needs them in. A new command goes here too, and a test holds that to it.
 HELP_GROUPS = (
     ("Start here", ("doctor", "onboard", "auth", "setup")),
-    ("Publish a video", ("prepare", "go", "init", "metadata", "covers", "plan", "publish", "status", "verify", "resume", "dismiss", "receipts")),
+    ("Publish a video", ("prepare", "go", "init", "metadata", "covers", "plan", "publish", "status", "verify", "resume", "dismiss", "receipts", "ui")),
     ("After posting", ("works", "stats", "edit", "edit-work", "delete", "comments", "messages", "engage", "dm", "collection", "playlist", "widgets", "ops", "adopt")),
     ("Safety and housekeeping", ("safety", "stop", "cleanup", "preferences", "capabilities", "audit")),
     ("Special cases", ("instagram", "browser")),
@@ -879,6 +879,10 @@ def parser():
     q.add_argument("--account", choices=["default"], default="default")
     q.add_argument('--limit',type=int,default=20);q.add_argument('--cursor');q.add_argument('--out')
     sub.add_parser("receipts", help="Read the local record of what was published.")
+    words = "A read-only console in your browser: sign-ins on file, receipts with their next command, and a title check. 127.0.0.1 only."
+    q = sub.add_parser("ui", help=words, description=words + " It never contacts a platform or runs a command; Ctrl+C stops it.")
+    q.add_argument("--port", type=int, default=0, help="Port on 127.0.0.1 (default 0: a free port, printed when it starts).")
+    q.add_argument("--no-browser", action="store_true", help="Print the address without opening your browser.")
     q = sub.add_parser('delete', help='Delete one verified CrossCast publication, with a target-bound code and the person\'s approval.')
     q.add_argument('key', help='Publication receipt key, never a platform ID or URL.')
     mode = q.add_mutually_exclusive_group()
@@ -1298,6 +1302,9 @@ def run_command(args):
     if args.command == "cleanup":
         from .overview import cleanup
         return cleanup(args.apply)
+    if args.command == "ui":
+        from .ui_server import serve
+        return serve(args.port, open_browser=not args.no_browser)
     ledger = Ledger()
     try:
         if args.command == "receipts":
@@ -1531,6 +1538,7 @@ def capabilities():
             "browser_progress": "Browser commands write short JSON lines to stderr as they reach each stage, and at least every 15 seconds: waiting for the browser, starting the browser, checking the account, opening the page, reading the page, uploading, waiting for a cover slot to clear, pressing, waiting for platform confirmation, reading back, closing the browser. Each holds only the event, the platform, the stage and the seconds so far; never anyone's words, names, IDs or addresses. Stdout stays the one JSON answer, so read the two streams separately.",
             "status": "vpub status reads local records only: any active stop, unfinished publications with the exact next command and upload progress, unconfirmed replies, messages, likes, comment actions, collection changes, edits and widgets with the command that settles each, background browsers, pending messages, the last sync and snapshot disk use.",
             "cleanup": "vpub cleanup previews private video copies; --apply deletes only copies whose publications are all verified and whose original video is unchanged.",
+            "console": "vpub ui serves a read-only page on 127.0.0.1 for the person: sign-ins on file, receipts with the exact next command to copy, and a live title/caption check by the plan's own limits. It contacts no platform and runs no command; Ctrl+C stops it.",
             "suspended_platforms": {"tiktok": "Login test with a Hong Kong number was unsuccessful; see docs/TIKTOK_STATUS.md."},
             "not_implemented": "Full historical analytics/inbox and YouTube cards/clickable end screens. Instagram mobile-cover replacement remains user-assisted. Douyin replies to nested replies are not supported.",
             "interaction_rule": "Login/setup does not authorize comments, messages, likes or publication."}

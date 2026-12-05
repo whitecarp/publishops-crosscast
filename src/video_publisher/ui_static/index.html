@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta name="csrf-token" content="{{CSRF_TOKEN}}">
+<title>CrossCast 控制台</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main" data-i18n="skip">跳到主要内容</a>
+<div class="shell">
+  <aside class="rail">
+    <div class="brand">
+      <img src="/icon.svg" alt="" width="30" height="30">
+      <div><strong>CrossCast</strong><span data-i18n="brand_sub">本机控制台</span></div>
+    </div>
+    <nav class="tabs" aria-label="视图" data-i18n-aria="nav_label">
+      <a href="#/dashboard" data-view="dashboard">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h10"/></svg>
+        <span data-i18n="view_dashboard">概览</span>
+      </a>
+      <a href="#/queue" data-view="queue">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>
+        <span data-i18n="view_queue">发布队列</span>
+      </a>
+      <a href="#/composer" data-view="composer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>
+        <span data-i18n="view_composer">预检</span>
+      </a>
+      <a href="#/settings" data-view="settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/></svg>
+        <span data-i18n="view_settings">设置</span>
+      </a>
+    </nav>
+    <p class="rail-note" data-i18n="rail_note">只读本机记录。不连接任何平台，也不运行任何命令。</p>
+  </aside>
+  <div class="page">
+    <header class="topbar">
+      <img class="topbar-mark" src="/icon.svg" alt="" width="26" height="26">
+      <h1 id="view-title" tabindex="-1">概览</h1>
+      <span class="mode" data-i18n="read_only">只读</span>
+      <button type="button" class="quiet" id="refresh" data-i18n="refresh">刷新</button>
+      <button type="button" class="quiet" id="lang" lang="en" aria-label="Switch to English">EN</button>
+    </header>
+    <main id="main" tabindex="-1">
+      <div id="view" class="view" aria-live="polite" aria-busy="true"></div>
+    </main>
+  </div>
+</div>
+<dialog id="receipt" class="slip" aria-labelledby="receipt-title">
+  <div class="slip-paper">
+    <div id="receipt-body"></div>
+    <div class="slip-actions"><button type="button" class="primary" id="receipt-close" data-i18n="close">关闭</button></div>
+  </div>
+</dialog>
+<noscript><p class="noscript">This console needs JavaScript. 这个控制台需要启用 JavaScript。</p></noscript>
+</body>
+</html>
