@@ -54,10 +54,13 @@ body {
   color: var(--ink);
   font: 15px/1.6 var(--font);
   -webkit-font-smoothing: antialiased;
+  /* Some system faces draw -> as one arrow. On a page that checks exact characters, every character is drawn as it is. */
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
 }
 h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; }
 ul, ol { padding: 0; list-style: none; }
-button, input, select, textarea { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
 code, .mono { font-family: var(--mono); font-size: .9em; }
 [hidden] { display: none !important; }
 
@@ -70,7 +73,11 @@ code, .mono { font-family: var(--mono); font-size: .9em; }
 .skip:focus { top: 12px; }
 
 /* Shell: a rail of views, then the page. */
-.shell { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); min-height: 100vh; }
+.shell {
+  display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); min-height: 100vh;
+  /* The rail's column, drawn the whole way down however long the page runs. */
+  background: linear-gradient(90deg, var(--surface) calc(var(--rail) - 1px), var(--rule) calc(var(--rail) - 1px), var(--rule) var(--rail), transparent var(--rail));
+}
 .rail {
   position: sticky; top: 0; height: 100vh;
   display: flex; flex-direction: column; gap: 28px;
@@ -286,7 +293,11 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .problem .detail { color: var(--ink-2); display: block; }
 .hint-list { display: grid; gap: 6px; margin-top: 4px; }
 .hint-list li { color: var(--ink-2); font-size: 13.5px; }
-.hint-list .swap { font-family: var(--mono); color: var(--ink); }
+.hint-list .swap {
+  font-family: var(--mono); font-size: 13px; color: var(--ink); white-space: pre;
+  background: var(--surface); border: 1px solid var(--rule-2); border-radius: 4px; padding: 0 5px;
+}
+.hint-list .detail { display: block; color: var(--ink-3); overflow-wrap: anywhere; }
 .counter { display: flex; align-items: baseline; gap: 8px; margin-top: 10px; }
 .counter .big { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .counter .big.bad { color: var(--red); }
@@ -367,7 +378,7 @@ dialog.slip::backdrop { background: rgba(14, 26, 22, .5); }
 }
 
 @media (max-width: 760px) {
-  .shell { grid-template-columns: minmax(0, 1fr); }
+  .shell { grid-template-columns: minmax(0, 1fr); background: none; }
   .rail {
     position: fixed; z-index: 20; inset: auto 0 0 0; height: auto; padding: 0;
     flex-direction: row; border-right: 0; border-top: 1px solid var(--rule);
