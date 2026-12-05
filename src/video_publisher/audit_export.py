@@ -24,7 +24,7 @@ PHASES = set("initial selecting_media uploading submitting reading_back complete
 # Fixed diagnostic labels only; failure-page contents remain outside the export.
 CODES.update({'browser_step_failed', 'metadata_mismatch', 'upload_picker_unavailable'})
 PHASES.add('waiting_for_upload_picker')
-COMMANDS = set("publish go resume verify edit edit-work delete works stats status doctor receipts plan prepare snapshot init metadata covers browser auth safety stop cleanup preferences capabilities audit comments messages engage dm collection playlist widgets ops adopt read-all report notify instagram setup onboard".split())
+COMMANDS = set("publish go resume verify edit edit-work delete works stats status doctor receipts plan prepare snapshot init metadata covers browser auth safety stop cleanup preferences capabilities audit comments messages engage dm collection playlist widgets ops adopt read-all report notify instagram setup onboard ui".split())
 FAULTS = {'before_press', 'after_press', 'delete_readback_lost', 'external'}
 SEEN = {'once', 'absent', 'draft', 'duplicate', 'unclear'}
 FIELDS = {'title','description','tags','visibility','schedule','cover','portrait','chapters','widgets','caption','crop','language','playlist'}
