@@ -2,6 +2,7 @@
 import math
 import re
 from .core import VpubError
+from .text_hints import angle_bracket_message
 
 ROUTES = {("douyin", "browser"), ("bilibili", "cli"), ("youtube", "browser")}
 CHAPTER_LINE = re.compile(r"\d{1,2}:\d{2}(?::\d{2})?\s+\S.*")
@@ -45,8 +46,9 @@ def youtube_rules(values, duration):
     ends = [item["start_seconds"] for item in values[1:]] + [duration]
     if len(values) < 3 or any(end - item["start_seconds"] < 10 for item, end in zip(values, ends)):
         raise VpubError("invalid_chapters", "YouTube needs at least three chapters, each at least 10 seconds long.")
-    if any("<" in item["title"] or ">" in item["title"] for item in values):
-        raise VpubError("invalid_chapters", "YouTube descriptions cannot contain < or >.")
+    # The titles go into the description, which YouTube keeps free of < and >. validate() has made each one a single line.
+    if brackets := angle_bracket_message("chapter title", "\n".join(item["title"] for item in values)):
+        raise VpubError("invalid_chapters", brackets)
 
 
 def without_chapters(description):

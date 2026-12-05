@@ -15,6 +15,8 @@ import unicodedata
 import uuid
 from datetime import datetime, timezone
 
+from .text_hints import angle_bracket_message, x_overflow_message
+
 PLATFORMS = ("bilibili", "youtube", "douyin", "instagram", "x")
 HELD_BACK = "write_spacing"
 # The free version ships first. When the add-on can be bought, this is the one place its messages change.
@@ -515,16 +517,16 @@ def load_plan(path, selected=None):
             raise VpubError("invalid_title", f"{platform} title must contain 1–{limit} characters, one line.",
                             f"Write platforms.{platform}.title, or set the root title and omit that platform's title override. "
                             "For generated copy, run vpub metadata request, then vpub metadata apply.")
-        if platform == "youtube" and ("<" in title or ">" in title):
-            raise VpubError("invalid_title", "YouTube titles cannot contain < or >.")
+        if platform == "youtube" and (brackets := angle_bracket_message("title", title)):
+            raise VpubError("invalid_title", brackets)
         if not isinstance(desc, str) or "\x00" in desc or len(desc) > (2000 if platform != "youtube" else 5000):
             raise VpubError("invalid_description", f"Invalid {platform} description.")
         if platform == "bilibili" and "mention_uids" in v:
             mentions_written(desc, v["mention_uids"])
         if platform == "youtube" and len(desc.encode("utf-8")) > 5000:
             raise VpubError("invalid_description", "YouTube description exceeds 5000 UTF-8 bytes.")
-        if platform == "youtube" and ("<" in desc or ">" in desc):
-            raise VpubError("invalid_description", "YouTube descriptions cannot contain < or >.")
+        if platform == "youtube" and (brackets := angle_bracket_message("description", desc)):
+            raise VpubError("invalid_description", brackets)
         if not isinstance(tags, list) or not all(isinstance(t, str) and t.strip() and not any(c in t for c in ",\r\n\x00") for t in tags):
             raise VpubError("invalid_tags", "Tags must be a list of nonempty strings without commas/newlines.")
         if platform == "bilibili" and not 1 <= len(tags) <= 10:
@@ -589,8 +591,8 @@ def load_plan(path, selected=None):
                 raise VpubError("invalid_description", "Instagram captions are limited to 2200 characters.")
             # Caught here, before any upload: a field run uploaded a film whose post X then wouldn't let out.
             if platform == "x" and (count := x_weighted_length(plans[platform]["post_text"])) > X_POST_LIMIT:
-                raise VpubError("x_text_too_long", f"CrossCast's preflight estimate comes to {count}, over X's {X_POST_LIMIT}. The title, description, tags and AI line all count. "
-                                "Chinese, Japanese and Korean characters and recognized emoji count 2; recognized URLs count 23. Unrecognized emoji or domain names can be overestimated; X's composer remains authoritative.",
+                raise VpubError("x_text_too_long", f"CrossCast's preflight estimate {x_overflow_message(count, X_POST_LIMIT)} The title, description, tags and AI line all count, "
+                                "and recognized URLs count 23. Unrecognized emoji or domain names can be overestimated; X's composer remains authoritative.",
                                 "Shorten X's title or description and run it again. Keep required credits: if they don't fit, ask the user. Nothing was uploaded.")
             # X's own counter still has the last word: the route stops before Post if it disagrees. Never silently truncate or assume Premium.
         if platform == "bilibili":

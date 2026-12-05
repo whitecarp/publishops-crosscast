@@ -10,6 +10,7 @@ from .browser_runtime import failure_message, failure_record, look_until, risk_c
 from .browser_backends import choose_file, douyin_card_words, douyin_editor_address, douyin_editor_boxes, douyin_form_differs, douyin_type_caption, normalize, work_url, x_words
 from .progress import stage
 from .edits import x_edit_readback_note, x_edit_was_attempted
+from .text_hints import x_overflow_message
 
 # A post's AI line at the very end of its words, in the wordings this tool writes. A page can show the line break as a space, so any space will do: losing a declaration is worse than keeping one a sentence happened to end on.
 AI_LINE = X_AI_LINE
@@ -166,7 +167,7 @@ async def execute(page, platform, identity, payload):
         if payload.get('verify_only'):
             return save(state='EDIT_SUBMITTED_UNVERIFIED',url=url,platform_writes=0)
         if (count := x_weighted_length(wanted)) > X_POST_LIMIT:
-            raise VpubError('x_text_too_long',f"CrossCast's preflight estimate comes to {count}, over X's {X_POST_LIMIT}, including any preserved AI line. Shorten it; nothing was saved.")
+            raise VpubError('x_text_too_long',f"CrossCast's preflight estimate, including any preserved AI line, {x_overflow_message(count,X_POST_LIMIT)} Shorten it; nothing was saved.")
         await x_pages.open_menu(page,await unique_visible(post.locator('button[aria-label="More"], '+x_pages.MORE),'post More'))
         edit=await visible(page.get_by_role('menuitem',name=x_pages.EDIT_POST))
         if edit is None:

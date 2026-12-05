@@ -5,6 +5,7 @@ import re
 from .core import DOUYIN_TOO_LONG, Ledger, VpubError, X_POST_LIMIT, atomic_json, digest, douyin_caption, douyin_caption_units, file_sha, home, now, publication_lock, read_json, receipt_turn, stop_check, title_limit, x_post_text, x_weighted_length
 from .language_policy import route
 from .safety import check_public_text, public_text_flags
+from .text_hints import angle_bracket_message, x_overflow_message
 
 
 X_EDIT_UNVERIFIED_MESSAGE = ('An attempted X edit may have succeeded. Reading old text at the original post address does not prove failure.')
@@ -71,7 +72,7 @@ def validate_patch(platform, value, verifying=False, ai_generated=True):
             if platform=='instagram' and len(p['post_text'])>2200:
                 raise VpubError('description_too_long','Instagram caption exceeds 2200 characters; preserve both languages when shortening.')
             if platform=='x' and not verifying and (count := x_weighted_length(p['post_text']))>X_POST_LIMIT:
-                raise VpubError('x_text_too_long',f"CrossCast's preflight estimate comes to {count}, over X's {X_POST_LIMIT}. Unrecognized emoji or domain names can be overestimated. Shorten it; nothing was saved.")
+                raise VpubError('x_text_too_long',f"CrossCast's preflight estimate {x_overflow_message(count,X_POST_LIMIT)} Unrecognized emoji or domain names can be overestimated. Shorten it; nothing was saved.")
         if platform=='bilibili' and len(p['description'])>2000:
             raise VpubError('description_too_long','Bilibili descriptions allow at most 2000 characters.')
         if platform=='douyin':
