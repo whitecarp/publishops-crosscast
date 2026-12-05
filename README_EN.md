@@ -4,7 +4,7 @@
 
 <br>
 
-<a href="https://github.com/whitecarp/publishops-crosscast/releases"><img src="https://img.shields.io/badge/version-0.16.0%20alpha-f59e0b" alt="Version 0.16.0 alpha"></a> <img src="https://img.shields.io/badge/python-3.10%E2%80%933.14-3776ab" alt="Python 3.10–3.14"> <img src="https://img.shields.io/badge/Windows-tested-555" alt="Windows tested"> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-17213a" alt="MIT License"></a>
+<a href="https://github.com/whitecarp/publishops-crosscast/releases"><img src="https://img.shields.io/badge/version-0.17.0%20alpha-f59e0b" alt="Version 0.17.0 alpha"></a> <img src="https://img.shields.io/badge/python-3.10%E2%80%933.14-3776ab" alt="Python 3.10–3.14"> <img src="https://img.shields.io/badge/Windows-tested-555" alt="Windows tested"> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-17213a" alt="MIT License"></a>
 
 [简体中文](README.md) | [繁體中文](README_ZH_TW.md) | **English**
 
@@ -18,7 +18,7 @@ You finish a video, and then you still have to write titles for every platform, 
 
 > 🎬 Five platforms · 🤖 Works with Codex and Claude Code · 🔑 No extra API key · 🛡️ Safety rails on · 🆓 Free and open source
 
-> **All five platforms have real publishing records.** This is still 0.16.0 alpha, and some features haven't been tried on a real account. The [guide](docs/GUIDE_EN.md#-what-it-does-and-how-far-each-part-has-been-tried) records the tested scope for each version and feature.
+> **All five platforms have real publishing records.** This is still 0.17.0 alpha, and some features haven't been tried on a real account. The [guide](docs/GUIDE_EN.md#-what-it-does-and-how-far-each-part-has-been-tried) records the tested scope for each version and feature.
 
 ## Before you start
 

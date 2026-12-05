@@ -1,4 +1,4 @@
-> Full command reference for 0.16.0. YouTube commands that use the official API need the paid API add-on. For an introduction, start with the [README](../README_EN.md).
+> Full command reference for 0.17.0. YouTube commands that use the official API need the paid API add-on. For an introduction, start with the [README](../README_EN.md).
 
 # PublishOps CrossCast
 
@@ -10,7 +10,7 @@ This requirement exists because non-subscribers are limited to **140-second, 512
 
 ### Multi-platform video release operations console
 
-**v0.16.0 alpha · CLI `vpub` · AI-assisted development**
+**v0.17.0 alpha · CLI `vpub` · AI-assisted development**
 
 Prepare platform-specific metadata, covers and publication receipts for one original video. Choose any subset of Bilibili, Douyin, YouTube, Instagram and X. Sign in once; the CLI reuses its own local sessions for later uploads.
 
