@@ -11,11 +11,12 @@ from unittest.mock import AsyncMock, patch
 from urllib.parse import urlsplit
 
 from shared_chrome import ChromeCase, async_playwright
+import test_work_delete
 import test_work_delete_youtube as deletion
 from test_work_delete_youtube import CHANNEL, OTHER, VIDEO, draft
-from video_publisher import work_delete as wd, work_delete_state as state, work_delete_youtube as route
+from video_publisher import audit_export, work_delete as wd, work_delete_state as state, work_delete_youtube as route
 from video_publisher import youtube_studio as yt
-from video_publisher.core import VpubError
+from video_publisher.core import VpubError, atomic_json
 
 TITLE = 'Private draft words'
 NOTE_LIST = re.compile(r'(upload|short): pages=(\d+), rows=(\d+), resolved=(\d+), published=(\d+), drafts=(\d+), '
@@ -228,6 +229,52 @@ class ListedRowTests(unittest.TestCase):
                 self.assertFalse(self.row(signs=signs)['draft'])
         # The title is the person's own words and is never read for Studio's.
         self.assertFalse(self.row(title='Draft')['draft'])
+
+
+class ExportTests(unittest.TestCase):
+    """The audit export takes the note's fixed words and counts, the earlier notes' as well, and nothing else of it."""
+    setUp = test_work_delete.WorkDeletionTests.setUp
+    seed = test_work_delete.WorkDeletionTests.seed
+
+    def exported(self, note):
+        if not hasattr(self, 'key'):
+            self.key, _ = self.seed('youtube')
+        key = self.key
+        atomic_json(state.receipt_path(key), {'state': 'DELETE_PENDING', 'target': {'key': key}, 'delete_attempted': True,
+                                              'evidence': {'id': VIDEO, 'page_gone': True, 'list_absent': False, 'note': note}})
+        data = audit_export.export_data()
+        text = json.dumps(data, ensure_ascii=False)
+        for private in (TITLE, OTHER, VIDEO, 'PRIVATE_CANARY'):
+            self.assertNotIn(private, text)
+        return data['deletions'][0]['list_read']
+
+    def test_draft_counts_and_reasons_reach_the_export(self):
+        reads = [{'tab': 'upload', 'pages': 2, 'rows': 4, 'resolved': 3, 'published': 2, 'drafts': 2, 'drafts_identified': 1,
+                  'drafts_unidentified': 1, 'reasons': ['draft_rows_unidentified']},
+                 {'tab': 'short', 'pages': 1, 'rows': 0, 'resolved': 0, 'published': 0, 'drafts': 0, 'drafts_identified': 0,
+                  'drafts_unidentified': 0, 'reasons': []}]
+        note = route.list_note(reads, [], False)
+        self.assertEqual({'list': 'incomplete', 'cause': 'drafts', 'target': 'not_listed', 'lists': [
+            {'list': 'upload', 'pages': 2, 'rows': 4, 'resolved': 3, 'published': 2, 'drafts': 2, 'drafts_identified': 1,
+             'drafts_unidentified': 1, 'reasons': ['draft_rows_unidentified']},
+            {'list': 'short', 'pages': 1, 'rows': 0, 'resolved': 0, 'published': 0, 'drafts': 0, 'drafts_identified': 0,
+             'drafts_unidentified': 0, 'reasons': []}]}, self.exported(note + f' PRIVATE_CANARY {TITLE} {OTHER}'))
+
+    def test_an_earlier_notes_reasons_reach_the_export_too(self):
+        note = ('Deletion requires a fresh complete read. upload: pages=1, rows=1, resolved=0, result=unresolved_rows; '
+                'short: pages=1, rows=0, resolved=0, result=complete')
+        found = self.exported(note)
+        self.assertEqual((None, None, None), (found['list'], found['cause'], found['target']))
+        self.assertEqual([('upload', 1, 1, 0, None, ['unresolved_rows']), ('short', 1, 0, 0, None, [])],
+                         [(r['list'], r['pages'], r['rows'], r['resolved'], r['drafts'], r['reasons']) for r in found['lists']])
+
+    def test_unknown_words_and_free_text_never_pass(self):
+        found = self.exported('upload: pages=1, rows=2, result=secret_words,unresolved_rows; short: pages=1, rows=1, '
+                              f'result=PRIVATE_CANARY,page_limit. list=incomplete, cause=other, target=listed. {TITLE}')
+        self.assertEqual([('upload', ['other', 'unresolved_rows'])], [(r['list'], r['reasons']) for r in found['lists']])
+        self.assertEqual(('incomplete', 'other', 'listed'), (found['list'], found['cause'], found['target']))
+        self.assertIsNone(self.exported(f'A browser read timed out. {TITLE}'))
+        self.assertIsNone(self.exported(None))
 
 
 # A small copy of Studio's content list, after the rows a real channel showed: a published row links its title and thumbnail to the edit

@@ -97,6 +97,26 @@ def events_from(root):
 def proof(v):
     return {k:boolean(obj(v).get(k)) for k in ('present','owned','page_gone','list_absent','list_complete','fresh')}
 
+# A YouTube deletion's read-back note gives fixed counts and reason words for each Studio list it read, and a summary of whether
+# unfinished drafts alone kept the deletion unconfirmed (work_delete_youtube.list_note). Only those pass; the note itself never does.
+READ_REASONS = {'unresolved_rows','blank_titles','pagination_control_missing','repeated_ids','empty_unconfirmed','list_not_clean','page_limit',
+                'draft_rows_unidentified','draft_titles_blank'}
+READ_COUNTS = ('pages','rows','resolved','published','drafts','drafts_identified','drafts_unidentified')
+READ_LIST = re.compile(r'(upload|short): ((?:[a-z_]{1,20}=\d{1,6}, ){1,10})result=([a-z_,]{1,300})')
+READ_SUMMARY = re.compile(r'list=(complete|incomplete), cause=(none|drafts|other|drafts\+other), target=(not_listed|listed|listed_as_draft)\.')
+
+def list_read(v):
+    note = obj(v).get('note')
+    if not isinstance(note, str): return None
+    lists = []
+    for tab, fields, result in READ_LIST.findall(note[:4000])[:2]:
+        counted = dict(re.findall(r'([a-z_]+)=(\d+), ', fields))
+        lists.append(dict(list=tab, **{k: int(counted[k]) if k in counted else None for k in READ_COUNTS},
+                          reasons=[w if w in READ_REASONS else 'other' for w in result.split(',') if w and w != 'complete']))
+    summary = READ_SUMMARY.search(note[:4000])
+    if not lists and not summary: return None
+    return dict(list=summary and summary[1], cause=summary and summary[2], target=summary and summary[3], lists=lists)
+
 def snap(v):
     if not isinstance(v,dict): return None
     return dict(ref=hexval(v.get('ref'),REF),platform=choice(v.get('platform'),PLATFORMS),state=choice(v.get('state'),STATES),
@@ -351,7 +371,7 @@ def export_data(root=None,*,since=None,until=None,times='relative',exact_sizes=F
         d=read_object(root,root/'work-deletions'/(key+'.json')) if hexval(key) else {}
         if d:
             deletions.append(dict(ref=ref(key),platform=choice(row['platform'],PLATFORMS),state=choice(d.get('state'),STATES),delete_attempted=boolean(d.get('delete_attempted')),
-              approval={k:boolean(obj(d.get('approval')).get(k)) for k in ('confirm_matched','person_approved')},proof=proof(d.get('evidence')),platform_writes=integer(obj(d.get('evidence')).get('platform_writes')),
+              approval={k:boolean(obj(d.get('approval')).get(k)) for k in ('confirm_matched','person_approved')},proof=proof(d.get('evidence')),platform_writes=integer(obj(d.get('evidence')).get('platform_writes')),list_read=list_read(d.get('evidence')),
               error_code=choice(obj(d.get('error')).get('code'),CODES),code=build(d.get('code')),press_code=build(d.get('press_code')),readback_code=build(d.get('readback_code')),fault=choice(obj(d.get('fault')).get('point'),FAULTS),
               t_created=when(d.get('created_at')),t_attempted=when(d.get('attempted_at')),t_updated=when(d.get('updated_at')),day=utc(timestamp(d.get('created_at')))[:10] if timestamp(d.get('created_at')) else None))
     runs=[]
