@@ -29,6 +29,13 @@ LIST_CLEAN = """nodes => {
   return ![...document.querySelectorAll('input')].some(e => shown(e)
       && ['text','search'].includes(e.type) && e.value.trim());
 }"""
+# Why a read could not prove the video absent, row by row, each with what it counts. The paginator names these for any list; this read
+# names them itself, so that an unfinished draft is told apart from a row that is not one.
+ROW_REASONS = (('draft_rows_unidentified', 'drafts_unidentified'), ('draft_titles_blank', 'draft_titles_blank'),
+               ('unresolved_rows', 'unresolved_rows'), ('repeated_ids', 'repeated_ids'), ('blank_titles', 'blank_titles'))
+TABLE_ROW_REASONS = {'unresolved_rows', 'repeated_ids', 'blank_titles'}
+DRAFT_REASONS = {'draft_rows_unidentified', 'draft_titles_blank'}
+COUNTS = ('pages', 'rows', 'resolved', 'published', 'drafts', 'drafts_identified', 'drafts_unidentified')
 
 
 async def guard(page):
@@ -116,7 +123,9 @@ async def empty_list(page):
 
 
 async def own_list(page, target, *, diagnostics=None):
-    """Both supported publication tabs, every page, with no lost or repeated rows."""
+    """Both supported publication tabs, every page, with no lost or repeated rows. Each row must name exactly one video, as an unfinished
+    draft's row may by its thumbnail alone. A row that names none could be the target, so it keeps the list incomplete; a row that names
+    the target, a draft's included, is the target still listed."""
     matches, complete = [], True
     for tab in yt.STUDIO_LISTS:
         await guard(page)
@@ -124,14 +133,28 @@ async def own_list(page, target, *, diagnostics=None):
         await owner(page, target, tab)
         page_number = 0
         clean = True
+        seen = set()
+        count = dict.fromkeys(('published', 'drafts', 'drafts_identified', 'drafts_unidentified',
+                               'unresolved_rows', 'repeated_ids', 'blank_titles', 'draft_titles_blank'), 0)
 
         def parse(raw):
             nonlocal page_number
-            for row in raw:
-                if row.get('href') == f"/video/{target['id']}/edit":
-                    matches.append((tab, page_number))
+            found = {}
+            for row in map(yt.listed_row, raw):
+                if target['id'] in row['ids']:
+                    # Only the row's own edit link binds a press; a thumbnail or a draft's badge never does.
+                    matches.append((tab, page_number, row['href'] == f"/video/{target['id']}/edit", row['draft']))
+                count['drafts' if row['draft'] else 'published'] += 1
+                if not row['id']:
+                    count['drafts_unidentified' if row['draft'] else 'unresolved_rows'] += 1
+                    continue
+                count['drafts_identified'] += row['draft']
+                count['repeated_ids'] += row['id'] in seen
+                count['draft_titles_blank' if row['draft'] else 'blank_titles'] += not row['title']
+                seen.add(row['id'])
+                found[row['id']] = {'id': row['id'], 'title': row['title']}
             page_number += 1
-            return yt.work_items(raw, target['identity'])
+            return found
 
         # The shared paginator invokes evaluate_all for each page; check filters,
         # identity and STOP on each snapshot, not just at the beginning of a tab.
@@ -150,19 +173,34 @@ async def own_list(page, target, *, diagnostics=None):
                 return await rows.evaluate_all(script)
 
         detail = {}
-        _, ended = await yt.studio_table(page, CheckedRows(), yt.WORK_ROWS, parse,
+        _, ended = await yt.studio_table(page, CheckedRows(), yt.LIST_ROWS, parse,
                                         require_last_page=True, empty_first_page=lambda: empty_list(page),
                                         diagnostics=detail)
         await guard(page)
         await owner(page, target, tab)
         complete = complete and ended and clean
         if diagnostics is not None:
-            reasons = detail['reasons'] + ([] if clean else ['list_not_clean'])
-            diagnostics.append(f"{tab}: pages={detail['pages']}, rows={detail['rows']}, resolved={detail['resolved']}, "
-                               f"result={','.join(reasons) if reasons else 'complete'}")
+            # The paginator's own words for rows are replaced by this read's, which tell a draft from any other row.
+            reasons = ([word for word, counted in ROW_REASONS if count[counted]]
+                       + [word for word in detail['reasons'] if word not in TABLE_ROW_REASONS] + ([] if clean else ['list_not_clean']))
+            diagnostics.append({'tab': tab, 'pages': detail['pages'], 'rows': detail['rows'], 'resolved': detail['resolved'],
+                                **{name: count[name] for name in COUNTS[3:]}, 'reasons': reasons})
     if len(matches) > 1:
         raise VpubError('wrong_work', 'The exact video occurs more than once; no delete is allowed.')
     return matches, bool(complete)
+
+
+def list_note(reads, matches, complete):
+    """What the list read found, in fixed words and counts only: never a title, nor another video's ID. It says whether unfinished drafts
+    alone kept absence unproven, so they are told apart from a list that was not read to its end or not clean."""
+    words = [word for read in reads for word in read['reasons']]
+    causes = [name for name, found in (('drafts', any(word in DRAFT_REASONS for word in words)),
+                                       ('other', any(word not in DRAFT_REASONS for word in words))) if found]
+    listed = ('not_listed' if not matches else 'listed_as_draft' if all(match[3] for match in matches) else 'listed')
+    parts = [f"{read['tab']}: " + ', '.join(f'{name}={read[name]}' for name in COUNTS)
+             + f", result={','.join(read['reasons']) or 'complete'}" for read in reads]
+    return (f"Deletion requires a fresh complete read. list={'complete' if complete else 'incomplete'}, "
+            f"cause={'none' if complete else '+'.join(causes) or 'other'}, target={listed}. " + '; '.join(parts))
 
 
 async def exact_gone(page, target):
@@ -191,16 +229,15 @@ async def exact_gone(page, target):
 
 async def readback(page, target, writes=0):
     gone = await exact_gone(page, target)
-    diagnostics = []
-    matches, complete = await own_list(page, target, diagnostics=diagnostics)
+    reads = []
+    matches, complete = await own_list(page, target, diagnostics=reads)
     return evidence(target, present=bool(matches), owned=bool(matches), page_gone=gone and not matches,
                     list_absent=not matches and complete, list_complete=complete, fresh=True,
-                    platform_writes=writes,
-                    note='Deletion requires a fresh complete read. ' + '; '.join(diagnostics))
+                    platform_writes=writes, note=list_note(reads, matches, complete))
 
 
 async def bound_row(page, target, position):
-    tab, index = position
+    tab, index = position[:2]
     rows = await yt.content_rows(page, target['identity'], tab)
     for _ in range(index):
         await owner(page, target, tab)
@@ -230,11 +267,17 @@ async def execute(page, actual, target, operation, receipt_path):
     validate(actual, target, operation)
     writes, held = 0, []
     try:
-        matches, complete = await own_list(page, target)
+        reads = []
+        matches, complete = await own_list(page, target, diagnostics=reads)
         if not matches:
             return await readback(page, target)
+        if operation != 'verify' and not matches[0][2]:
+            # It is still listed, so it was not deleted; but only a row's own edit link binds a press to it.
+            raise VpubError('wrong_work', "Studio lists this exact video without a link to its own edit page, as it lists an unfinished "
+                                          "draft, so no delete control can be bound to it. Nothing was pressed.")
         if operation != 'delete':
-            return evidence(target, present=True, owned=True, list_complete=complete, fresh=True)
+            return evidence(target, present=True, owned=True, list_complete=complete, fresh=True,
+                            note=list_note(reads, matches, complete))
         tab, row = await bound_row(page, target, matches[0])
         original_row = await retain(row, 'exact video row', held)
         if await rt.visible(page.get_by_role('dialog')) or await rt.visible(page.locator(MENU).filter(has_text=DELETE)):

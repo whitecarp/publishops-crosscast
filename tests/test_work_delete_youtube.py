@@ -18,6 +18,29 @@ from video_publisher.core import VpubError, atomic_json, home, read_json
 CHANNEL = 'UC' + 'a' * 22
 VIDEO = 'abcDEF12_-3'
 OTHER = 'xyzABC45_-6'
+# Studio's own words on the row of an upload that was never published: its badge and its button to go on editing it.
+DRAFT_WORDS = {'en': ('Draft', 'EDIT DRAFT'), 'zh-Hans': ('草稿', '编辑草稿'), 'zh-Hant': ('草稿', '編輯草稿')}
+
+
+def draft(wid, title, via=('thumbnail',), words='en'):
+    """A row of an unfinished upload, as a field run's draft was listed: its title has no link to an edit page, and its ID, if any, is
+    only where `via` puts it: a thumbnail, an edit link elsewhere in the row, a data attribute, or a link to another video too."""
+    return {'id': wid, 'title': title, 'via': via, 'words': words}
+
+
+def listed(spec):
+    """What LIST_ROWS reads from one row of the fake list, as Studio would show it."""
+    if not isinstance(spec, dict):
+        wid, title = spec
+        href = f'/video/{wid}/edit' if wid else ''
+        return {'href': href, 'title': title, 'links': [f'https://studio.youtube.com{href}', f'https://youtu.be/{wid}'] if wid else [],
+                'pictures': [f'https://i.ytimg.com/vi/{wid}/mqdefault.jpg'] if wid else [], 'marks': [], 'signs': ['Public']}
+    wid, via = spec['id'], spec['via']
+    href = f'/video/{wid}/edit' if 'edit' in via else ''
+    return {'href': href, 'title': spec['title'], 'links': [f'https://studio.youtube.com{href}'] * bool(href)
+            + [f'https://youtu.be/{OTHER}'] * ('other' in via),
+            'pictures': [f'https://i9.ytimg.com/vi/{wid}/mqdefault.jpg?sqp=synthetic&rs=synthetic'] * ('thumbnail' in via),
+            'marks': [wid] * ('mark' in via), 'signs': list(DRAFT_WORDS.get(spec['words'], ()))}
 
 
 LIST_CLEAN_RUNNER = r"""
@@ -227,6 +250,8 @@ class Locator:
     async def evaluate_all(self, script):
         if script == route.yt.WORK_ROWS:
             return [{'href': n.attrs.get('href', ''), 'title': n.attrs['title']} for n in self.find()]
+        if script == route.yt.LIST_ROWS:
+            return [deepcopy(n.attrs['listed']) for n in self.find()]
         if script == route.LIST_CLEAN:
             return self.page.clean
         if 'const ends' in script:  # Douyin's terminal snapshot, implemented by its fake page.
@@ -286,7 +311,7 @@ class FakeYouTube:
             return [n for n in nodes if n.kind == 'gone']
         if selector.startswith('a[href='):
             href = selector.split('"')[1]
-            return [n for n in nodes if n.kind == 'title' and n.attrs.get('href') == href]
+            return [n for n in nodes if n.kind in ('title', 'thumb') and n.attrs.get('href') == href]
         mapping = {'body': 'body', 'ytcp-video-row': 'row', 'a#video-title': 'title',
                    '#navigate-after': 'next', 'ytcp-video-section-content': 'section',
                    '.no-content': 'empty', '.no-content-header': 'empty_header',
@@ -323,12 +348,16 @@ class FakeYouTube:
         for node in walk(self.nodes):
             node.connected = False
         rows = []
-        for wid, title in self.pages[self.tab][self.index]:
+        for spec in self.pages[self.tab][self.index]:
+            wid, title = (spec['id'], spec['title']) if isinstance(spec, dict) else spec
             if self.deleted and wid == self.target['id'] and not self.keep_target:
                 continue
-            href = f'/video/{wid}/edit' if wid else ''
-            rows.append(Node('row', attrs={'href': href, 'title': title}, children=[
+            seen = listed(spec)
+            # A draft's title has no link; an edit link it has is elsewhere in its row, as a thumbnail's would be.
+            href = '' if isinstance(spec, dict) else seen['href']
+            rows.append(Node('row', attrs={'href': seen['href'], 'title': title, 'listed': seen}, children=[
                 Node('title', title, attrs={'href': href}),
+                *([Node('thumb', attrs={'href': seen['href']})] if isinstance(spec, dict) and seen['href'] else []),
                 Node('options', 'Options', attrs={'role': 'button'}, action=lambda wid=wid: self.options(wid))]))
         if not rows and self.empty_panel:
             rows.extend(deepcopy(self.empty_panels))
