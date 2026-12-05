@@ -24,6 +24,11 @@ PHASES = set("initial selecting_media uploading submitting reading_back complete
 # Fixed diagnostic labels only; failure-page contents remain outside the export.
 CODES.update({'browser_step_failed', 'metadata_mismatch', 'upload_picker_unavailable'})
 PHASES.add('waiting_for_upload_picker')
+# Why X's clip in Media Studio couldn't be used, and the counts its last look took. The clip's name and the address's shape stay in the receipt.
+CODES.update({'upload_too_slow', 'x_media_processing', 'x_media_failed', 'x_media_no_form', 'x_media_not_listed', 'x_media_listed_twice'})
+PHASES.add('checking_library')
+LOOK_COUNTS = ('clicks','names_showing','listed','files_showing','links_showing','change_showing','other_links','progress_showing','loading_moves','first_click_at','name_first_at','link_first_at','looked_seconds')
+LOOK_FLAGS = ('says_processing','says_failed','on_media_page','reloaded')
 COMMANDS = set("publish go resume verify edit edit-work delete works stats status doctor receipts plan prepare snapshot init metadata covers browser auth safety stop cleanup preferences capabilities audit comments messages engage dm collection playlist widgets ops adopt read-all report notify instagram setup onboard ui".split())
 FAULTS = {'before_press', 'after_press', 'delete_readback_lost', 'external'}
 SEEN = {'once', 'absent', 'draft', 'duplicate', 'unclear'}
@@ -116,6 +121,11 @@ def list_read(v):
     summary = READ_SUMMARY.search(note[:4000])
     if not lists and not summary: return None
     return dict(list=summary and summary[1], cause=summary and summary[2], target=summary and summary[3], lists=lists)
+
+def last_look(v):
+    """A stop's last look: its reason, its counts and its yes-or-no answers, never a word or an address from the page."""
+    if not isinstance(v,dict): return None
+    return dict(reason=choice(v.get('reason'),CODES),**{k:integer(v.get(k)) for k in LOOK_COUNTS},**{k:boolean(v.get(k)) for k in LOOK_FLAGS})
 
 def snap(v):
     if not isinstance(v,dict): return None
@@ -359,7 +369,7 @@ def export_data(root=None,*,since=None,until=None,times='relative',exact_sizes=F
             submission_mode=choice(options.get('submission_mode'),{'submit','draft_only'}),visibility=choice(options.get('visibility','account'),{'public','private','unlisted','account'}),scheduled=bool(options.get('schedule')),
             size_mib=(size/1048576 if exact_sizes else round(size/1048576,1)) if size is not None else None,
             code=build(data.get('code')),code_last=build(data.get('code_last')),state=choice(row['state'],STATES),receipt_state=choice(receipt.get('state'),STATES),phase=choice(receipt.get('phase'),PHASES),
-            blocked_phase=choice(receipt.get('blocked_phase'),PHASES),error_code=choice(obj(receipt.get('error') or data.get('error')).get('code'),CODES),
+            blocked_phase=choice(receipt.get('blocked_phase'),PHASES),error_code=choice(obj(receipt.get('error') or data.get('error')).get('code'),CODES),last_look=last_look(receipt.get('last_look')),
             final_submit_attempted=boolean(receipt.get('final_submit_attempted')),final_presses=integer(receipt.get('final_presses')),
             uploads_started=sum(e['type']=='transition' and e.get('kind')=='browser' and e.get('phase')=='selecting_media' and e.get('ref')==ref(key) for e in events),
             readback=dict(source=choice(rb.get('source'),{'page','list','platform','api','browser','creator','studio'}),verified=boolean(rb.get('verified')),differs=[f for f in rb.get('differs',[]) if f in FIELDS] if isinstance(rb.get('differs'),list) else [],still_a_draft=boolean(receipt.get('still_a_draft')),id_present=bool(receipt.get('id')),under_review=boolean(receipt.get('under_review'))),
