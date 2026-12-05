@@ -221,8 +221,9 @@
       x_over: '超出 {n}',
       x_of: '上限 {limit}，本机预估',
       x_note: '中日韩文字和表情计 2，网址计 23；以 X 编辑器的计数为准。',
-      hint_where: '第 {line} 行第 {column} 列的 {char}',
-      hint_swap: '改成',
+      hint_at: '第 {line} 行第 {column} 列：',
+      hint_replace: '把',
+      hint_with: '改成',
       hint_context: '附近：{context}',
       post_preview: '会发出的帖子',
       composer_no_save: '预检只计算，不保存方案，也不会发布。要发布，请在命令行运行 vpub prepare，再运行 vpub go；它们会再检查一次，并要你确认。',
@@ -479,8 +480,9 @@
       x_over: '{n} over',
       x_of: 'of {limit}, estimated here',
       x_note: 'Chinese, Japanese and Korean characters and emoji count 2; a link counts 23. X’s own counter has the last word.',
-      hint_where: '{char} at line {line}, column {column}',
-      hint_swap: 'write',
+      hint_at: 'Line {line}, column {column}:',
+      hint_replace: 'replace',
+      hint_with: 'with',
       hint_context: 'near: {context}',
       post_preview: 'The post that would go out',
       composer_no_save: 'Preflight only counts; it saves no plan and publishes nothing. To publish, run vpub prepare and then vpub go in the command line; they check again and ask for your yes.',
@@ -902,7 +904,8 @@
     blocks.push(h('p', { class: 'note block' }, t('not_run_note')));
     slip.replaceChildren(...blocks.filter(Boolean));
     if (!dialog.open) dialog.showModal();
-    document.getElementById('receipt-close').focus();
+    document.getElementById('receipt-close').focus({ preventScroll: true });
+    dialog.querySelector('.slip-paper').scrollTop = 0;
   }
   document.getElementById('receipt-close').addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
@@ -985,11 +988,14 @@
       h('span', { class: 'bar', 'aria-hidden': 'true' }, fill));
   }
 
+  // An arrow or a comparison is suggested as one character for the whole sequence, so that sequence is what the hint shows.
+  const SEQUENCES = { '→': '->', '←': '<-', '↔': '<->', '⇔': '<=>', '⇒': '=>', '≤': '<=', '≥': '>=', '«': '<<', '»': '>>' };
   function hints(item) {
     return h('ul', { class: 'hint-list' }, item.hints.map((hint) => h('li', { 'data-suggestion': hint.suggestion },
-      t('hint_where', { line: hint.line, column: hint.column, char: hint.char }), lang === 'zh' ? '，' : ', ',
-      t('hint_swap'), ' ', h('span', { class: 'swap' }, hint.suggestion),
-      h('span', { class: 'detail' }, ' (' + t('hint_context', { context: hint.context }) + ')'))));
+      t('hint_at', { line: hint.line, column: hint.column }), ' ', t('hint_replace'), ' ',
+      h('span', { class: 'swap' }, SEQUENCES[hint.suggestion] || hint.char), ' ', t('hint_with'), ' ',
+      h('span', { class: 'swap' }, hint.suggestion),
+      h('span', { class: 'detail' }, t('hint_context', { context: hint.context })))));
   }
 
   function platformCard(platform, result) {
