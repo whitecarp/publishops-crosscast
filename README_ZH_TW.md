@@ -4,7 +4,7 @@
 
 <br>
 
-<a href="https://github.com/whitecarp/publishops-crosscast/releases"><img src="https://img.shields.io/badge/version-0.16.0%20alpha-f59e0b" alt="版本 0.16.0 alpha"></a> <img src="https://img.shields.io/badge/python-3.10%E2%80%933.14-3776ab" alt="Python 3.10–3.14"> <img src="https://img.shields.io/badge/Windows-%E5%B7%B2%E5%AF%A6%E6%B8%AC-555" alt="Windows 已實測"> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-17213a" alt="MIT 授權"></a>
+<a href="https://github.com/whitecarp/publishops-crosscast/releases"><img src="https://img.shields.io/badge/version-0.17.0%20alpha-f59e0b" alt="版本 0.17.0 alpha"></a> <img src="https://img.shields.io/badge/python-3.10%E2%80%933.14-3776ab" alt="Python 3.10–3.14"> <img src="https://img.shields.io/badge/Windows-%E5%B7%B2%E5%AF%A6%E6%B8%AC-555" alt="Windows 已實測"> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-17213a" alt="MIT 授權"></a>
 
 [简体中文](README.md) | **繁體中文** | [English](README_EN.md)
 
@@ -18,7 +18,7 @@
 
 > 🎬 五個平台 · 🤖 Codex、Claude Code 都能用 · 🔑 不用另外設定 API Key · 🛡️ 預設帶護欄 · 🆓 免費開源
 
-> **五個平台都有實發記錄。** 目前仍是 0.16.0 alpha，有些功能還沒在真實帳號上試過。各版本與功能的驗證範圍見[使用說明](docs/GUIDE_ZH_TW.md#-能做什麼試到哪一步)。
+> **五個平台都有實發記錄。** 目前仍是 0.17.0 alpha，有些功能還沒在真實帳號上試過。各版本與功能的驗證範圍見[使用說明](docs/GUIDE_ZH_TW.md#-能做什麼試到哪一步)。
 
 ## 開始之前
 

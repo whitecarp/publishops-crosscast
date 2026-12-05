@@ -1,4 +1,4 @@
-> 0.16.0 完整指令參考。使用官方 API 的 YouTube 指令需要付費的 API 附加元件。入門請先看 [README](../README.md)。
+> 0.17.0 完整指令參考。使用官方 API 的 YouTube 指令需要付費的 API 附加元件。入門請先看 [README](../README.md)。
 
 # PublishOps CrossCast
 
@@ -10,7 +10,7 @@
 
 ### 跨平台影片發布營運台
 
-**v0.16.0 alpha · CLI `vpub` · AI 協助開發**
+**v0.17.0 alpha · CLI `vpub` · AI 協助開發**
 
 讓同一支原創影片擁有各平台適用的文案、封面與發布回執。選擇 Bilibili、抖音、YouTube、Instagram、X 的任意組合，首次登入後，CLI 復用本機專用會話完成後續上傳。
 
