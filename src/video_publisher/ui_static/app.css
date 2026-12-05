@@ -394,12 +394,13 @@ dialog.slip::backdrop { background: rgba(14, 26, 22, .5); }
     padding: 8px 2px calc(8px + env(safe-area-inset-bottom)); font-size: 12px; text-align: center;
   }
   .tabs a[aria-current="page"] { background: transparent; box-shadow: inset 0 2px 0 var(--blue); }
-  .page::before { left: 10px; }
-  .topbar { padding: 12px 14px 10px 22px; gap: 8px; }
+  /* On a phone the margin rule would sit on the screen's edge, where it reads as a fault rather than a ledger. */
+  .page::before { display: none; }
+  .topbar { padding: 12px 14px 10px 16px; gap: 8px; }
   .topbar-mark { display: block; }
   .topbar h1 { font-size: 18px; }
   .mode { display: none; }
-  main { padding: 20px 16px 104px 22px; }
+  main { padding: 20px 16px 104px 16px; }
   .headline { font-size: 24px; }
   .lede { font-size: 15px; }
   .prow { grid-template-columns: minmax(0, 1fr); gap: 6px; }
