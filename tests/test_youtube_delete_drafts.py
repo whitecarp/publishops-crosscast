@@ -1,9 +1,16 @@
 """Defect 6: a YouTube deletion's read-back on a channel that also has unfinished drafts. Synthetic Studio pages only; nothing is
 contacted. A draft's row is counted by whatever ID it shows, an unidentifiable one still keeps absence unproven and is named as a draft,
 and a draft that carries the deleted video's ID is that video still listed."""
+import json
+import os
+from pathlib import Path
 import re
+import tempfile
 import unittest
+from unittest.mock import AsyncMock, patch
+from urllib.parse import urlsplit
 
+from shared_chrome import ChromeCase, async_playwright
 import test_work_delete_youtube as deletion
 from test_work_delete_youtube import CHANNEL, OTHER, VIDEO, draft
 from video_publisher import work_delete as wd, work_delete_state as state, work_delete_youtube as route
@@ -221,6 +228,122 @@ class ListedRowTests(unittest.TestCase):
                 self.assertFalse(self.row(signs=signs)['draft'])
         # The title is the person's own words and is never read for Studio's.
         self.assertFalse(self.row(title='Draft')['draft'])
+
+
+# A small copy of Studio's content list, after the rows a real channel showed: a published row links its title and thumbnail to the edit
+# page; a draft's title has no link, and its row has Studio's Draft badge and Edit draft button. Images are never fetched.
+STYLE = ('<style>ytcp-video-row,ytcp-video-section-content,ytcp-icon-button,ytcp-button{display:block;min-height:10px;min-width:10px}'
+         '.caps{text-transform:uppercase}</style>')
+PLACEHOLDER = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='
+GONE = '<ytd-player-error-message-renderer><div id="reason">This video has been removed by the uploader.</div></ytd-player-error-message-renderer>'
+WORDS = {'en': ('Draft', 'Edit draft'), 'zh-Hans': ('草稿', '编辑草稿'), 'zh-Hant': ('草稿', '編輯草稿')}
+
+
+def published_row(video, title='Published words', extra=''):
+    return (f'<ytcp-video-row><a id="thumbnail-anchor" href="/video/{video}/edit"><img src="https://i.ytimg.com/vi/{video}/mqdefault.jpg"></a>'
+            f'<a id="video-title" href="/video/{video}/edit">{title}</a><div id="description">Words, and '
+            f'<a href="https://www.youtube.com/watch?v={OTHER}">another video</a></div><a href="https://youtu.be/{video}" aria-label="View"></a>'
+            f'<div class="tablecell-visibility"><span>Public</span></div>{extra}</ytcp-video-row>')
+
+
+def draft_row(video=None, words='en', place='thumbnail', title=TITLE):
+    picture = f'https://i9.ytimg.com/vi/{video}/mqdefault.jpg?sqp=synthetic&rs=synthetic' if video and place == 'thumbnail' else PLACEHOLDER
+    mark = f' data-video-id="{video}"' if video and place == 'mark' else ''
+    anchor = f'<a id="thumbnail-anchor" href="https://studio.youtube.com/video/{video}/edit">' if video and place == 'edit' else '<a>'
+    badge, button = WORDS[words]
+    return (f'<ytcp-video-row{mark}>{anchor}<img src="{picture}"></a><a id="video-title">{title}</a>'
+            f'<div class="tablecell-visibility"><span class="caps">{badge}</span></div>'
+            f'<ytcp-button><button><div class="caps">{button}</div></button></ytcp-button></ytcp-video-row>')
+
+
+class StudioCopyTests(ChromeCase):
+    """LIST_ROWS itself, in Chrome, and a whole read-back against the copy."""
+    quick_pauses = True  # The copy has no timers of its own.
+
+    async def asyncSetUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        env = patch.dict(os.environ, {'VPUB_HOME': str(Path(temp.name) / 'vpub'), 'BILI_CLI_HOME': str(Path(temp.name) / 'bili')})
+        env.start()
+        self.addCleanup(env.stop)
+        self.pw = await async_playwright().start()
+        self.browser = await self.pw.chromium.launch(channel='chrome', headless=True)
+        self.page = await self.browser.new_page()
+        self.page.set_default_timeout(8000)
+        self.lists = {'upload': [], 'short': []}
+        await self.page.route('**/*', self.handle)
+        identity = patch.object(route.rt, 'identity', new=AsyncMock(return_value=CHANNEL))
+        identity.start()
+        self.addCleanup(identity.stop)
+        self.target = {'key': 'a' * 64, 'platform': 'youtube', 'id': VIDEO, 'identity': CHANNEL, 'account': 'default',
+                       'title': 'Approved', 'url': f'https://www.youtube.com/watch?v={VIDEO}', 'generation': 'g', 'attempt': 'a'}
+
+    async def asyncTearDown(self):
+        await self.browser.close()
+
+    async def handle(self, route_):
+        url = urlsplit(route_.request.url)
+        if url.hostname == 'www.youtube.com' and url.path == '/watch':
+            return await self.html(route_, GONE)
+        if url.hostname == 'studio.youtube.com' and url.path.startswith(f'/channel/{CHANNEL}/videos/'):
+            return await self.html(route_, self.list_page(self.lists[url.path.rsplit('/', 1)[1]]))
+        await route_.abort()  # Thumbnails and anything else: nothing leaves the machine.
+
+    async def html(self, route_, body):
+        await route_.fulfill(status=200, content_type='text/html; charset=utf-8', body='<!doctype html><title>t</title>' + STYLE + '<body>' + body)
+
+    def list_page(self, pages):
+        if not pages:
+            return ('<ytcp-video-section-content><div class="no-content"><div class="no-content-header">No content available</div></div>'
+                    '</ytcp-video-section-content>')
+        return (f'<ytcp-video-section-content>{"".join(pages[0])}</ytcp-video-section-content>'
+                f'<ytcp-icon-button id="navigate-after" aria-disabled="{str(len(pages) == 1).lower()}"></ytcp-icon-button>'
+                f'<script>const pages = {json.dumps(["".join(rows) for rows in pages])}; let at = 0;'
+                "document.getElementById('navigate-after').onclick = function () { if (at + 1 >= pages.length) return; at += 1;"
+                "document.querySelector('ytcp-video-section-content').innerHTML = pages[at];"
+                "this.setAttribute('aria-disabled', String(at + 1 >= pages.length)); };</script>")
+
+    async def rows_of(self, *rows):
+        self.lists['upload'] = [list(rows)]
+        await self.page.goto(f'https://studio.youtube.com/channel/{CHANNEL}/videos/upload')
+        return [yt.listed_row(row) for row in await self.page.locator('ytcp-video-row').evaluate_all(yt.LIST_ROWS)]
+
+    async def test_the_row_script_reads_each_place_and_only_studios_own_words(self):
+        # A title of Draft, a hidden Edit draft button and a description's link to another video say nothing of a published row.
+        hidden = '<ytcp-button hidden><button>Edit draft</button></ytcp-button>'
+        icon = (f'<ytcp-video-row><img src="https://i.ytimg.com/vi/draftDDDDDD/default.jpg"><a id="video-title">{TITLE}</a>'
+                '<ytcp-icon-button role="button" aria-label="Edit draft"><svg></svg></ytcp-icon-button></ytcp-video-row>')
+        rows = await self.rows_of(published_row(VIDEO, title='Draft', extra=hidden), draft_row('draftAAAAAA'),
+                                  draft_row(None, words='zh-Hans'), draft_row('draftBBBBBB', words='zh-Hant', place='mark'),
+                                  draft_row('draftCCCCCC', place='edit'), icon)
+        self.assertEqual([(VIDEO, False, 'Draft'), ('draftAAAAAA', True, TITLE), (None, True, TITLE), ('draftBBBBBB', True, TITLE),
+                          ('draftCCCCCC', True, TITLE), ('draftDDDDDD', True, TITLE)],
+                         [(row['id'], row['draft'], row['title']) for row in rows])
+        self.assertEqual(set(), rows[2]['ids'])
+
+    async def test_a_whole_read_back_with_drafts_on_the_second_page(self):
+        first = [published_row(OTHER), published_row('publishedDD')]
+        self.lists['upload'] = [first, [draft_row('draftAAAAAA'), draft_row('draftBBBBBB', words='zh-Hans', place='mark')]]
+        result = await route.readback(self.page, self.target)
+        self.assertTrue(state.verified(result, self.target), result)
+        self.assertEqual({'pages': 2, 'rows': 4, 'resolved': 4, 'published': 2, 'drafts': 2, 'drafts_identified': 2,
+                          'drafts_unidentified': 0, 'result': ['complete']}, counts(result['note'])['upload'])
+
+        self.lists['upload'] = [first, [draft_row('draftAAAAAA'), draft_row(None, words='zh-Hant')]]
+        result = await route.readback(self.page, self.target)
+        self.assertTrue(result['page_gone'])
+        self.assertFalse(state.verified(result, self.target))
+        self.assertEqual((1, 1, ['draft_rows_unidentified']), tuple(counts(result['note'])['upload'][k] for k in
+                                                                    ('drafts_identified', 'drafts_unidentified', 'result')))
+        self.assertIn('list=incomplete, cause=drafts, target=not_listed.', result['note'])
+
+        self.lists['upload'] = [first, [draft_row(VIDEO)]]
+        result = await route.readback(self.page, self.target)
+        self.assertTrue(result['present'])
+        self.assertFalse(result['page_gone'] or result['list_absent'])
+        self.assertIn('target=listed_as_draft.', result['note'])
+        for private in (TITLE, OTHER, 'draftAAAAAA', 'Published words'):
+            self.assertNotIn(private, result['note'])
 
 
 if __name__ == '__main__':
