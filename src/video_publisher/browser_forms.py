@@ -65,6 +65,16 @@ X_LOADING_WAIT_SECONDS = 300
 # How long no moving number must have shown before the first click: one look that missed it isn't enough.
 X_LOADING_CLEAR_SECONDS = 3
 X_LIBRARY_LOOK_SECONDS = 60
+# How long what Library shows must hold still before a look ends on it, since names can show one by one as its list fills in.
+X_LIBRARY_SETTLE_SECONDS = 3
+# A tile shows its file's name, so other files' names showing say Library's list has loaded, whatever this file's own name does.
+X_FILE_NAME = re.compile(r'^[^\n/\\]{1,200}\.(?:mp4|mov|m4v|webm|avi|mkv|gif|png|jpe?g|webp)$', re.I)
+# What a clip's tile or details say of it, each on a line of its own. Only "Loading N%" has been seen on a real account; the rest are Media Studio's
+# usual English words and haven't been seen there yet. So they only name the reason a stop gives and the step it suggests: whether a clip is opened
+# depends on its own form showing, whatever these say.
+X_SAYS_PROCESSING = re.compile(r'(?:Processing|Uploading|Loading)(?:\s*\d{1,3}(?:[.,]\d+)?\s*%)?\s*(?:\.{3}|…)?', re.I)
+X_SAYS_FAILED = re.compile(r'(?:(?:Video\s+)?(?:Processing|Upload|Uploading|Transcoding)\s+failed|Failed(?:\s+to\s+(?:process|upload))?'
+                           r'|(?:Couldn.t|Could not|Unable to)\s+process(?:\s+(?:this|the)\s+(?:video|media|file))?)\s*[.!]?', re.I)
 # What a wait leaves of its command's time, so it ends with its own answer rather than being cut off with the browser.
 X_COMMAND_MARGIN_SECONDS = 120
 
@@ -337,21 +347,7 @@ async def x_upload_was_lost(page, tx):
         return bool(await x_names_showing(name))
     for again in (False, True):
         if again:
-            await page.reload(wait_until='domcontentloaded', timeout=60000)
-            upload = page.locator('button').filter(has_text=re.compile(r'^\s*Upload Media\s*$')).first
-
-            async def back():
-                return await upload.is_visible()
-            # From a review: a check shown by the reloaded page must stop everything as one shown before it does, and the page the file goes up from must be this account's.
-            try:
-                await wait_until(page, back, seconds=30, label="Library loaded again")
-            except VpubError as failure:
-                if failure.code != 'processing_timeout':
-                    raise
-                raise VpubError('layout_changed', "Library didn't come back after it was loaded again, so nothing was uploaded.", 'Run vpub resume again.') from None
-            hrefs = await page.locator('a[href*="analytics.twitter.com/user/"]').evaluate_all('es => es.map(e=>e.href)')
-            if not any('/user/' + tx.identity.casefold() + '/' in h.casefold() for h in hrefs):
-                raise VpubError('wrong_account', 'Media Studio account does not match the signed-in publishing account.')
+            await x_library_again(page, tx)
         try:
             await wait_until(page, shows, seconds=X_LIBRARY_LOOK_SECONDS, label="this attempt's file in Library")
             return None
@@ -367,20 +363,174 @@ async def x_upload_was_lost(page, tx):
     return {'looked_seconds': 2 * X_LIBRARY_LOOK_SECONDS, 'reloaded': True, 'other_crosscast_files_showing': others}
 
 
-async def x_open_media(page, name, form, filename, hold=0, may_upload_again=True):
+async def x_library_again(page, tx):
+    """Library loaded afresh, for a look that found nothing to be looked at once more. From a review: a check shown by the reloaded page must stop everything as one shown before it does, and the page the file goes up from must be this account's."""
+    await page.reload(wait_until='domcontentloaded', timeout=60000)
+    upload = page.locator('button').filter(has_text=re.compile(r'^\s*Upload Media\s*$')).first
+
+    async def back():
+        return await upload.is_visible()
+    try:
+        await wait_until(page, back, seconds=30, label="Library loaded again")
+    except VpubError as failure:
+        if failure.code != 'processing_timeout':
+            raise
+        raise VpubError('layout_changed', "Library didn't come back after it was loaded again, so nothing was uploaded.", 'Run vpub resume again.') from None
+    hrefs = await page.locator('a[href*="analytics.twitter.com/user/"]').evaluate_all('es => es.map(e=>e.href)')
+    if not any('/user/' + tx.identity.casefold() + '/' in h.casefold() for h in hrefs):
+        raise VpubError('wrong_account', 'Media Studio account does not match the signed-in publishing account.')
+
+
+X_OTHER_FILES = """(items, own) => items.filter(e => { const box = e.getBoundingClientRect();
+  return box.width > 0 && box.height > 0 && getComputedStyle(e).visibility !== 'hidden' && e.textContent.trim() !== own; }).length"""
+
+
+async def x_other_files_showing(page, filename):
+    """How many other files' names show, which says Library's list has loaded. A count only."""
+    from patchright.async_api import Error as BrowserError
+    try:
+        return await page.get_by_text(X_FILE_NAME).evaluate_all(X_OTHER_FILES, filename)
+    except BrowserError:
+        return 0  # The page is still changing, and the next look says what it became.
+
+
+def x_keep_look(tx, look, reason):
+    """A stop's last look, kept in the receipt beside its error, since the receipt's copy of a message is all a later reader has. Counts and yes-or-no, and the shape of an address at most."""
+    if tx is not None:
+        tx.save(last_look={**look, 'reason': reason})
+
+
+async def x_library_lists(page, tx):
+    """The clip Library already lists of this file, looked for before a new upload; None when it lists none, and the file goes up.
+    A clip's name is crosscast- and the start of its file's SHA-256, so one of that name holds this very file. A field run's dry run left one, and uploading the file again makes two tiles of one name, which get no click; a new attempt for a video tried before, after a stop, could do the same.
+    So one that is listed is opened instead, and becomes this attempt's only once its own form shows. Two can't be told apart, and the attempt stops before anything is uploaded or clicked. Nothing is ever deleted from Library.
+    The look ends once what shows has held still for X_LIBRARY_SETTLE_SECONDS: this file's name, or other files' names, which say the list has loaded. Library has been seen not to load its list while its Upload Media button worked, so while nothing shows the look lasts X_LIBRARY_LOOK_SECONDS, and Library is loaded afresh once and looked at again.
+    Only what Library shows without scrolling is looked at, so a clip far down a long list isn't found."""
+    filename = tx.media_name()
+    name = page.get_by_text(filename, exact=True)
+    began = time.monotonic()
+    tx.save(phase='checking_library')
+    look = {'listed': 0, 'files_showing': 0, 'reloaded': False}
+    for again in (False, True):
+        if again:
+            await x_library_again(page, tx)
+            look['reloaded'] = True
+        held = {'view': None, 'since': None}
+
+        async def settled():
+            view = (len(await x_names_showing(name)), await x_other_files_showing(page, filename))
+            now = time.monotonic()
+            if view != held['view']:
+                held.update(view=view, since=now)
+            return view if any(view) and now - held['since'] >= X_LIBRARY_SETTLE_SECONDS else None
+        try:
+            look['listed'], look['files_showing'] = await wait_until(page, settled, seconds=X_LIBRARY_LOOK_SECONDS, label="Library's list")
+            break
+        except VpubError as failure:
+            if failure.code != 'processing_timeout':
+                raise
+    look['looked_seconds'] = round(time.monotonic() - began)
+    tx.save(library_look=look)
+    if look['listed'] > 1:
+        stop = VpubError('x_media_listed_twice', f"Media Studio's Library already lists {look['listed']} clips named {filename}, and which one to use can't be told, so nothing was uploaded or opened. "
+                         f"Nothing was posted. Last look: {look}. Open Media Studio and keep one of them; CrossCast never deletes anything there. vpub resume then opens the one left, with no upload.",
+                         'Keep one of the clips in Media Studio, then run vpub resume.')
+        x_keep_look(tx, look, stop.code)
+        raise stop
+    return look if look['listed'] else None
+
+
+# The lines of the tile or details around one of this file's names or its own link, out to where another file's name, Library's Upload Media button,
+# more lines than a tile or details hold or, around a name, a second of this file's names begins. Whether that holds what only this file's details
+# have, from field reads: its own link, its title box or Change thumbnail.
+X_AROUND = r"""(anchor, [own, most, single]) => {
+  const fileName = /^[^\n\/\\]{1,200}\.(?:mp4|mov|m4v|webm|avi|mkv|gif|png|jpe?g|webp)$/i;
+  const lines = e => (e.innerText || '').split('\n').map(s => s.trim()).filter(Boolean);
+  const named = e => lines(e).filter(s => fileName.test(s));
+  const ownNames = e => named(e).filter(s => s === own).length;
+  const button = (e, words) => [...e.querySelectorAll('button')].some(b => words.test(b.textContent));
+  let around = anchor;
+  for (let up = anchor.parentElement, steps = 0; up && up !== document.body && steps < 12; up = up.parentElement, steps++) {
+    if (button(up, /^\s*Upload Media\s*$/) || lines(up).length > most || named(up).some(s => s !== own) || (single && ownNames(up) > Math.max(1, ownNames(around)))) break;
+    around = up;
+  }
+  const link = [...around.querySelectorAll('a[download]')].some(a => a.getAttribute('download') === own);
+  return {lines: lines(around), details: link || !!around.querySelector('input[placeholder="Title"]') || button(around, /^\s*Change thumbnail\s*$/)};
+}"""
+
+
+async def x_clip_says(page, filename):
+    """What Library and this file's own details say of its clip, as counts and yes-or-no with no words kept: how many of its names are out among Library's tiles, and whether the tile or details around it say it is still processing or that it failed."""
+    from patchright.async_api import Error as BrowserError
+    name = page.get_by_text(filename, exact=True)
+    link = page.locator(x_file_link(filename) + ':visible')
+    try:
+        showing = await x_names_showing(name)
+        links = await link.all()
+        tiles = await x_names_among_tiles(showing, link) if links else showing
+        lines, details = [], []
+        for anchor, most, single in [*((item, 12, True) for item in showing), *((item, 40, False) for item in links)]:
+            around = await anchor.evaluate(X_AROUND, [filename, most, single], timeout=5000)
+            lines += around['lines']
+            details += [anchor] if around['details'] else []
+    except BrowserError:
+        return {'listed': None, 'says_processing': None, 'says_failed': None}  # The page is still changing, and nothing here can say what it became.
+    return {'listed': len([tile for tile in tiles if tile not in details]), 'says_processing': any(X_SAYS_PROCESSING.fullmatch(line) for line in lines),
+            'says_failed': any(X_SAYS_FAILED.fullmatch(line) for line in lines)}
+
+
+async def x_media_stuck(page, tx, filename, seen, may_upload_again, timed_out, after):
+    """Why this file's clip couldn't be opened, from a last look at Library and the clip's own page: Library lists it twice, says it failed or is still processing, lists it with no form this could use, or never listed it.
+    A field run ended a ten-minute wait with counts alone, and a person couldn't tell from them whether to wait, upload again or go and look. So the stop has a code of its own for each, keeps its look in the receipt as last_look, and its message says the step that is safe next, because the receipt keeps the message and not the hint.
+    The words for processing and failed haven't been seen on a real account, and only choose between these messages. Nothing is ever deleted from Library."""
+    said = await x_clip_says(page, filename)
+    look = {**seen, **said, 'on_media_page': bool(x_media_address(page.url))}
+    listed = said['listed'] or 0
+    # Its name showed during the wait, a tile was clicked, its own link showed, or its form showed on an earlier run: it is in Library, even if it can't be seen now.
+    was_listed = bool(listed or seen.get('name_first_at') is not None or seen.get('clicks') or seen.get('links_showing') or not may_upload_again)
+    if listed > 1:
+        code, state, hint = ('x_media_listed_twice', f"Media Studio lists {listed} clips named {filename}, and which is this attempt's can't be told, so neither was opened. Open Media Studio and keep one of them; CrossCast never deletes anything there.",
+                             'Keep one of the clips in Media Studio, then run vpub resume.')
+    elif said['says_failed'] and may_upload_again:
+        code, state, hint = ('x_media_failed', f"Media Studio lists {filename} as failed, so it can't be posted. Re-uploading is safe once that clip is gone: delete it in Media Studio yourself, as CrossCast never deletes anything there.",
+                             'Delete the failed clip in Media Studio, then run vpub resume; it uploads the file again once Library lists no clip of its name.')
+    elif said['says_failed']:
+        code, state, hint = ('x_media_failed', f"Media Studio lists {filename} as failed, so it can't be posted. Open Media Studio and check it; CrossCast never deletes anything there.", 'Open Media Studio and check the clip.')
+    elif said['says_processing']:
+        code, state, hint = ('x_media_processing', f"Media Studio lists {filename} as still processing, so its form isn't there yet. Retry later.", 'Retry later with vpub resume.')
+    elif was_listed:
+        code, state, hint = ('x_media_no_form', f"Media Studio has listed {filename}, but its page showed no form this could use. Open Media Studio and check it.", 'Open Media Studio and check the clip, then run vpub resume.')
+    else:
+        code, state, hint = ('x_media_not_listed', f"Media Studio's Library never listed {filename} while this waited, so re-uploading is safe.",
+                             'Run vpub resume; it uploads the file again only if Library still lists no clip of its name.')
+    stop = VpubError(code, f"{timed_out} {state} Nothing was posted. Last look: {look}. {after}", hint)
+    x_keep_look(tx, look, code)
+    return stop
+
+
+async def x_open_counts(page, filename, showing):
+    """What a look at a file's opening found, as counts with no words from the page: its names, its own link, Change thumbnail, other files' links, progress bars and the shape of the address."""
+    name = page.get_by_text(filename, exact=True)
+    change = page.locator('button').filter(has_text=X_CHANGE_THUMBNAIL)
+    return dict(names=await name.count(), names_showing=len(showing), links_showing=await page.locator(x_file_link(filename) + ':visible').count(),
+                change_buttons=await change.count(), change_showing=len(await x_names_showing(change)), other_links=await page.locator(f'a[download]:not({x_file_link(filename)})').count(),
+                progress_showing=await page.locator('[role="progressbar"]:visible').count(), path=re.sub(r'\d+', '<n>', x_studio_path(page.url)))
+
+
+async def x_open_media(page, name, form, filename, hold=0, may_upload_again=True, tx=None):
     """Field runs clicked the uploaded file's name as soon as it showed, and the address didn't change in 30 seconds, while 15 seconds on the name showed twice. A click two minutes after an upload opened the form at once.
     So the file is open once its own form shows, and the address is not waited for. A click changes nothing, and comes again only while no form has come.
     Two field runs in a row clicked five seconds in and got the file's details instead: this file's link and its title box, still on /library, with no Change thumbnail anywhere for ten minutes, while a fresh page's click reached the form. So once those details show, the click comes again on the name out among the tiles. A click can't cut off an upload the way leaving the page could.
     The next field run clicked 36 times on a 113 MB file's tile and got no further than those details. So a new upload's first click waits as well, which is the `hold`: a guess at when the upload ends.
     A later field run saw the tile say it: "Loading 73%" thirty seconds into a 61 MB upload, with the file's page given only at 100%. So no click comes while a tile's number keeps moving, nor for X_LOADING_CLEAR_SECONDS after, and while it moves the wait goes on past its usual end, X_LOADING_STALL_SECONDS at a time.
-    From a review: a number that stays put, at 100 or anywhere, may not be this upload at all, so after X_LOADING_STALL_SECONDS it no longer holds the click back. Nor can the wait run on into the command's own cut-off, which would close the browser mid-upload with nothing recorded."""
+    From a review: a number that stays put, at 100 or anywhere, may not be this upload at all, so after X_LOADING_STALL_SECONDS it no longer holds the click back. Nor can the wait run on into the command's own cut-off, which would close the browser mid-upload with nothing recorded.
+    Whatever stops the wait keeps its last look in the receipt, given `tx`, and a wait that runs out says which state the clip was in (see x_media_stuck)."""
     from patchright.async_api import Error as BrowserError
     from . import browser_runtime
     clicked = None
     began = time.monotonic()
     seen = {'clicks': 0}
     loading = {'last': None, 'moved_at': None, 'fresh_at': None, 'shown_at': None}
-    change = page.locator('button').filter(has_text=X_CHANGE_THUMBNAIL)
     link = page.locator(x_file_link(filename) + ':visible')
 
     async def opened():
@@ -389,10 +539,10 @@ async def x_open_media(page, name, form, filename, hold=0, may_upload_again=True
             return True
         showing = await x_names_showing(name)
         # A field run stopped with one click, the name twice and this file's link showing, and a fresh page then opened its form at once. Those counts couldn't say why, so these are for the next one.
-        seen.update(names=await name.count(), names_showing=len(showing), links_showing=await link.count(),
-                    change_buttons=await change.count(), change_showing=len(await x_names_showing(change)), other_links=await page.locator(f'a[download]:not({x_file_link(filename)})').count(),
-                    progress_showing=await page.locator('[role="progressbar"]:visible').count(),
-                    path=re.sub(r'\d+', '<n>', x_studio_path(page.url)))
+        seen.update(await x_open_counts(page, filename, showing))
+        # When its name first showed, so a stop can tell a clip that was listed from one that never was.
+        if seen['names_showing']:
+            seen.setdefault('name_first_at', round(time.monotonic() - began))
         if seen['links_showing']:
             seen.setdefault('link_first_at', round(time.monotonic() - began))
         going = await x_files_going_up(page)
@@ -433,26 +583,34 @@ async def x_open_media(page, name, form, filename, hold=0, may_upload_again=True
         try:
             await wait_until(page, opened, seconds=seconds, label="the uploaded file's form in Media Studio")
             return seen  # So a run that gets through can show whether a second click was what did it.
+        except BrowserError:
+            x_keep_look(tx, seen, 'browser_step_failed')
+            raise
         except VpubError as failure:
             if failure.code != 'processing_timeout':
+                x_keep_look(tx, seen, failure.code)
                 raise
             # Only a number that moved during this wait, and showed at its end or just before, is an upload still under way. From a review: one that ended
             # in the wait's last seconds had its click still held back, and stopping then closed the browser as the upload finished.
             going_on = (seen.get('loading_moves', 0) != moves and loading['shown_at'] is not None
                         and time.monotonic() - loading['shown_at'] < X_LOADING_CLEAR_SECONDS + X_OPEN_SECONDS)
             if going_on and cut:
+                x_keep_look(tx, seen, 'upload_too_slow')
                 raise VpubError('upload_too_slow', f"Media Studio was still taking the file when this command's time ran out, so the browser closes and the upload is lost. Last look: {seen}. "
                                 "On this connection the file can't go up within one command, and vpub resume uploads it again from the start, so run it when the connection is faster.",
                                 "Run vpub resume when the connection is faster; it uploads the file again from the start.") from None
             if not going_on:
                 # A field run ended here with nothing to say which of several things had happened. These are counts, with no words from the page.
                 # A fresh page then opened the same file with one click, which is what a resume does.
-                raise VpubError(failure.code, f"{failure.message} Last look: {seen}. {after}", failure.hint) from None
+                raise await x_media_stuck(page, tx, filename, seen, may_upload_again, failure.message, after) from None
         stop_check('x')
         seconds = X_LOADING_WAIT_SECONDS  # The file was still going up and getting further, and leaving now would lose it.
 
 
 async def publish_x(page, tx):
+    from patchright.async_api import Error as BrowserError
+    # A last look explains the stop beside it, whose error each new attempt clears, so a later run that gets through doesn't keep a stop's reason.
+    tx.receipt.pop('last_look', None)
     before = tx.receipt.get('before_ids')
     if before is None:
         before = await works(page, 'x', tx.identity)
@@ -480,27 +638,38 @@ async def publish_x(page, tx):
         if retained_media_url and x_media_address(page.url).get('media_url') != retained_media_url:
             raise VpubError('wrong_work', "Media Studio is no longer on this attempt's file, so no further changes were sent.", 'Look at the original file in Media Studio. Do not upload it again.')
 
-    hold, lost = 0, None
+    hold, lost, found = 0, None, None
     if tx.receipt.get('media_url'):
         if not re.fullmatch(r'https://studio\.x\.com/library/\d+_\d+/edit', tx.receipt['media_url']):
             raise VpubError('invalid_media_url', 'Resume requires the original Media Studio asset URL.')
         await page.goto(tx.receipt['media_url'], wait_until='domcontentloaded', timeout=60000)
         # From a review: a page that went on to another file would have overwritten this attempt's address.
         still_same_media()
-    elif not tx.receipt['media_selected'] or (lost := await x_upload_was_lost(page, tx)):
-        media = tx.media()
-        await upload_file(page, media, accept='video/')
-        # Counted once the file has gone up again: a stop or a check before then sends nothing.
-        tx.save(phase='uploading', **({'lost_uploads': tx.receipt.get('lost_uploads', 0) + 1, 'lost_look': lost} if lost else {}))
-        hold = x_first_click_hold(Path(media).stat().st_size)
-    filename = tx.receipt['upload_filename']
+    else:
+        # A clip of this file's name already in Library is opened rather than uploaded again.
+        if not tx.receipt['media_selected']:
+            found = await x_library_lists(page, tx)
+        if not found and (not tx.receipt['media_selected'] or (lost := await x_upload_was_lost(page, tx))):
+            media = tx.media()
+            await upload_file(page, media, accept='video/')
+            # Counted once the file has gone up again: a stop or a check before then sends nothing.
+            tx.save(phase='uploading', **({'lost_uploads': tx.receipt.get('lost_uploads', 0) + 1, 'lost_look': lost} if lost else {}))
+            hold = x_first_click_hold(Path(media).stat().st_size)
+    filename = tx.media_name() if found else tx.receipt['upload_filename']
     form = x_media_form(page, filename)
     change = form.locator('button:visible').filter(has_text=X_CHANGE_THUMBNAIL)
     if not tx.receipt.get('media_url'):
-        look = await x_open_media(page, page.get_by_text(filename, exact=True), form, filename, hold, may_upload_again='open_look' not in tx.receipt)
-        tx.save(phase='opening_media', open_look=look, **x_media_address(page.url))
+        look = await x_open_media(page, page.get_by_text(filename, exact=True), form, filename, hold, may_upload_again='open_look' not in tx.receipt, tx=tx)
+        # A clip found in Library becomes this attempt's only once its own form has shown, so a stop before then leaves nothing chosen, and a resume looks again.
+        tx.save(phase='opening_media', open_look=look, **(dict(media_selected=True, upload_filename=filename, reused_media=True) if found else {}), **x_media_address(page.url))
         retained_media_url = tx.receipt.get('media_url')
-    await change.wait_for(state='visible', timeout=X_FORM_SECONDS * 1000)
+    try:
+        await change.wait_for(state='visible', timeout=X_FORM_SECONDS * 1000)
+    except BrowserError:
+        # A clip opened by its own address, whose form never shows, gets the same last look and named state as one opened from its tile.
+        seen = await x_open_counts(page, filename, await x_names_showing(page.get_by_text(filename, exact=True)))
+        raise await x_media_stuck(page, tx, filename, seen, False, f"This clip's own page showed no form within {X_FORM_SECONDS} seconds.",
+                                  "This attempt is tied to this clip, so vpub resume opens its page again and never uploads the file again.") from None
     retained_media_url = retained_media_url or x_media_address(page.url).get('media_url')
     still_same_media()
     if await x_link_names_another_video(form, filename, retained_media_url):
@@ -585,7 +754,6 @@ async def publish_x(page, tx):
     await still_this_files()
     await tx.submit(page, post, still_holds=still_this_files)
     # As with Done, leaving before its composer has closed could cut the post off. A field run's closed as soon as it was pressed. A minute on, reading the account says more than waiting would.
-    from patchright.async_api import Error as BrowserError
     try:
         await page.locator('button.tweetbtn:visible').wait_for(state='hidden', timeout=X_DONE_SECONDS * 1000)
     except BrowserError:

@@ -200,6 +200,10 @@ class XFormTests(Form):
         held = patch("video_publisher.browser_forms.X_FIRST_CLICK_SECONDS", 0)
         held.start()
         self.addCleanup(held.stop)
+        # This copy's Library starts with no clip, so the look for one before an upload is cut to a second, and to another after Library is loaded again.
+        look = patch("video_publisher.browser_forms.X_LIBRARY_LOOK_SECONDS", 1)
+        look.start()
+        self.addCleanup(look.stop)
         self.studio_account = OWNER
         self.clip_in_studio = f"crosscast-{self.plan['video_sha256'][:16]}.mp4"
         self.composer_outside, self.composer_video, self.extra_video = False, "this-file", ""

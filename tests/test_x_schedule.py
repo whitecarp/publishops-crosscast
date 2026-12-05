@@ -140,11 +140,11 @@ class OpeningMediaTests(ChromeCase):
         self.assertEqual("Title", await self.page.locator('div.form:visible').get_by_placeholder("Title", exact=True).input_value())
 
     async def test_two_forms_showing_for_one_file_are_not_filled(self):
-        await self.stops_without_filling(self.library_that_opens_in_place(self.FORM + self.FORM))
+        await self.stops_without_filling(self.library_that_opens_in_place(self.FORM + self.FORM), "x_media_no_form")
 
     async def test_two_names_showing_are_not_clicked_and_the_timeout_says_so(self):
         self.LIBRARY = self.LIBRARY.replace("<p onclick", "<p>clip.mp4</p><p onclick")
-        message = await self.stops_without_filling(self.LIBRARY)
+        message = await self.stops_without_filling(self.LIBRARY, "x_media_listed_twice")
         self.assertIn("'clicks': 0", message)
         self.assertIn("'names_showing': 2", message)
         self.assertIn("vpub resume", message)
@@ -153,7 +153,7 @@ class OpeningMediaTests(ChromeCase):
     async def test_a_page_that_opens_with_no_form_says_where_it_stopped_and_when(self):
         """From a field run: one click, the name twice and this file's link, and ten minutes with no form. A fresh page then opened it at once."""
         self.MEDIA = """<!doctype html><body><p>clip.mp4</p><p>clip.mp4</p><a download="clip.mp4" href="#">Download</a><button hidden>Change thumbnail</button>"""
-        message = await self.stops_without_filling(self.LIBRARY)
+        message = await self.stops_without_filling(self.LIBRARY, "x_media_no_form")
         for said in ("'clicks': 1", "'names_showing': 2", "'links_showing': 1", "'change_buttons': 1", "'change_showing': 0", "'other_links': 0", "'path': '/library/<n>_<n>/edit'", "'first_click_at': 0", "'link_first_at'", "vpub resume"):
             self.assertIn(said, message)
         self.assertNotIn("13_77", message)
@@ -176,7 +176,7 @@ class OpeningMediaTests(ChromeCase):
 
     async def test_details_that_stay_are_clicked_past_on_the_tile_and_filled_in_no_form(self):
         with patch.object(browser_forms, "X_OPEN_SECONDS", 1):
-            message = await self.stops_without_filling(self.library_with_details())
+            message = await self.stops_without_filling(self.library_with_details(), "x_media_no_form")
         self.assertNotIn("'clicks': 1", message)
         for said in ("'names_showing': 2", "'links_showing': 1", "'change_buttons': 0", "'path': '/library'", "vpub resume"):
             self.assertIn(said, message)
@@ -185,14 +185,14 @@ class OpeningMediaTests(ChromeCase):
     async def test_with_no_name_out_among_the_tiles_nothing_more_is_clicked(self):
         library = self.library_with_details(tile_goes="this.hidden = true; document.getElementById('held').content.getElementById('details').insertAdjacentHTML('beforeend', '<p>clip.mp4</p>');")
         with patch.object(browser_forms, "X_OPEN_SECONDS", 1):
-            message = await self.stops_without_filling(library)
+            message = await self.stops_without_filling(library, "x_media_no_form")
         self.assertIn("'clicks': 1", message)
         self.assertIn("'names_showing': 2", message)
 
     async def test_two_names_out_among_the_tiles_are_not_guessed_between(self):
         library = self.library_with_details(tile_goes="this.insertAdjacentHTML('afterend', '<p>clip.mp4</p>');")
         with patch.object(browser_forms, "X_OPEN_SECONDS", 1):
-            message = await self.stops_without_filling(library)
+            message = await self.stops_without_filling(library, "x_media_listed_twice")
         self.assertIn("'clicks': 1", message)
         self.assertIn("'names_showing': 3", message)
 
@@ -262,7 +262,7 @@ class OpeningMediaTests(ChromeCase):
         soon, _ = self.cut(1)
         with patch.object(browser_forms, "wait_until", soon), self.assertRaises(VpubError) as caught:
             await browser_forms.publish_x(self.page, tx)
-        self.assertEqual("processing_timeout", caught.exception.code)
+        self.assertEqual("x_media_no_form", caught.exception.code)
         self.assertIn("never uploads it again", caught.exception.message)
         self.assertNotIn("lost_uploads", tx.receipt)
 
@@ -272,7 +272,7 @@ class OpeningMediaTests(ChromeCase):
     async def test_after_a_timeout_a_resume_opens_the_file_on_a_fresh_page(self):
         """From a field run: ten minutes on the page it uploaded from, and then a fresh page opened the same file with one click. No second upload."""
         ready = self.LIBRARY
-        await self.stops_without_filling(self.LIBRARY.replace("<p onclick", "<p>clip.mp4</p><p onclick"))
+        await self.stops_without_filling(self.LIBRARY.replace("<p onclick", "<p>clip.mp4</p><p onclick"), "x_media_listed_twice")
         self.LIBRARY = ready
         tx = self.Tx()
         self.assertEqual("PREVIEW_READY", (await browser_forms.publish_x(self.page, tx))["state"])
@@ -297,7 +297,8 @@ class OpeningMediaTests(ChromeCase):
           <p onclick="if (window.clicks) return; window.clicks = 1; setTimeout(() => {{ document.getElementById('spot').innerHTML = document.getElementById('held').innerHTML; }}, {delay})">clip.mp4</p>
           <template id="held">{held}</template>"""
 
-    async def stops_without_filling(self, library, seconds=3):
+    async def stops_without_filling(self, library, code, seconds=3):
+        """A wait for the form that runs out names the clip's state in its own code, and fills nothing."""
         self.LIBRARY = library
         real = browser_forms.wait_until
 
@@ -305,7 +306,7 @@ class OpeningMediaTests(ChromeCase):
             return await real(page, predicate, seconds=seconds, label=label)
         with patch.object(browser_forms, "wait_until", limited), self.assertRaises(VpubError) as caught:
             await browser_forms.publish_x(self.page, self.Tx())
-        self.assertEqual("processing_timeout", caught.exception.code)
+        self.assertEqual(code, caught.exception.code, caught.exception.message)
         for box in await self.page.get_by_placeholder("Title", exact=True).all():
             self.assertEqual("original", await box.input_value())
         return caught.exception.message
@@ -322,16 +323,16 @@ class OpeningMediaTests(ChromeCase):
     async def test_another_files_form_is_never_filled(self):
         """From a review: one click on this file's tile, another file's form opening, and this file's name elsewhere on the page. Its form got filled, and composing from it could post the wrong video."""
         other = self.form_for("other.mp4")
-        for name, held in (("name hidden elsewhere", f"<p hidden>clip.mp4</p>{other}"), ("name visible elsewhere", f"<p>clip.mp4</p>{other}"), ("no name elsewhere", other),
-                           ("a form with no link at all", self.FORM.replace('<a download="clip.mp4" href="#">Download</a>', ""))):
+        for name, held, code in (("name hidden elsewhere", f"<p hidden>clip.mp4</p>{other}", "x_media_no_form"), ("name visible elsewhere", f"<p>clip.mp4</p>{other}", "x_media_listed_twice"),
+                                 ("no name elsewhere", other, "x_media_no_form"), ("a form with no link at all", self.FORM.replace('<a download="clip.mp4" href="#">Download</a>', ""), "x_media_no_form")):
             with self.subTest(name):
-                await self.stops_without_filling(self.library_that_opens_in_place(held))
+                await self.stops_without_filling(self.library_that_opens_in_place(held), code)
 
     async def test_a_form_beside_this_files_link_is_not_its_form(self):
         link = '<a download="clip.mp4" href="#">Download</a>'
         for name, held in (("behind Upload Media", f"{link}<div><button>Upload Media</button>{self.form_for('other.mp4')}</div>"), ("from a review: another file's form with its own link, in the same wider element", link + self.form_for("other.mp4"))):
             with self.subTest(name):
-                await self.stops_without_filling(self.library_that_opens_in_place(held))
+                await self.stops_without_filling(self.library_that_opens_in_place(held), "x_media_no_form")
 
     def test_a_file_name_with_quotes_is_still_one_name(self):
         self.assertEqual('a[download="a\\"b\\\\c.mp4"]', browser_forms.x_file_link('a"b\\c.mp4'))
@@ -345,7 +346,8 @@ class OpeningMediaTests(ChromeCase):
             return await real(page, predicate, seconds=2, label=label)
         with patch.object(browser_forms, "X_OPEN_SECONDS", 1), patch.object(browser_forms, "wait_until", soon), self.assertRaises(VpubError) as caught:
             await browser_forms.publish_x(self.page, tx)
-        self.assertEqual("processing_timeout", caught.exception.code)
+        self.assertEqual("x_media_no_form", caught.exception.code)
+        self.assertEqual("x_media_no_form", tx.receipt["last_look"]["reason"])
         self.assertNotIn("media_url", tx.receipt)
         self.assertEqual((True, "clip.mp4"), (tx.receipt["media_selected"], tx.receipt["upload_filename"]))
 
