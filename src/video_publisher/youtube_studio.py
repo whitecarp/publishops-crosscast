@@ -82,7 +82,7 @@ LIST_ROWS = """rows => rows.map(row => {
             links: [...row.querySelectorAll('a[href]')].filter(e => !described(e)).map(e => e.href),
             pictures: [...row.querySelectorAll('img[src]')].map(e => e.src),
             marks: nodes.flatMap(e => [e.getAttribute('data-video-id'), e.getAttribute('video-id')]).filter(Boolean),
-            signs: nodes.filter(e => !theirs(e) && shown(e) && (!e.children.length || e.matches('button,[role="button"]')))
+            signs: nodes.filter(e => (!e.children.length || e.matches('button,[role="button"]')) && !theirs(e) && shown(e))
                 .map(e => words(e) || e.getAttribute('aria-label') || '').filter(text => text && text.length <= 40)};
 })"""
 # Studio's own words on the row of an upload that was never published, in its English and Chinese interfaces: the row's badge, or its

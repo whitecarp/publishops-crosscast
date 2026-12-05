@@ -95,12 +95,15 @@ class DraftRowTests(deletion.OfflineCase):
                 self.assertFalse(state.verified(result, self.target))
                 self.assertIn('target=listed_as_draft.', result['note'])
                 self.assertEqual(1, lists['upload']['drafts'])
-        # Present, so never deleted; but a draft's row has no edit link of its own to bind a press to.
+        # Present, so never deleted; but a row with no edit link of its own has nothing to bind a press to.
+        for words, says in (('en', 'as an unfinished draft without'), (None, 'video without')):
+            self.page.pages['upload'] = [[draft(VIDEO, TITLE, words=words)]]
+            for operation in ('inspect', 'delete'):
+                with self.subTest(operation=operation, words=words), self.assertRaises(VpubError) as caught:
+                    await route.execute(self.page, CHANNEL, self.target, operation, self.path)
+                self.assertEqual('wrong_work', caught.exception.code)
+                self.assertIn(says, str(caught.exception))
         self.page.pages['upload'] = [[draft(VIDEO, TITLE)]]
-        for operation in ('inspect', 'delete'):
-            with self.subTest(operation=operation), self.assertRaises(VpubError) as caught:
-                await route.execute(self.page, CHANNEL, self.target, operation, self.path)
-            self.assertEqual('wrong_work', caught.exception.code)
         answer = await route.execute(self.page, CHANNEL, self.target, 'verify', self.path)
         self.assertTrue(answer['present'])
         self.assertFalse(state.verified(answer, self.target))

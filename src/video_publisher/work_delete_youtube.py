@@ -273,8 +273,8 @@ async def execute(page, actual, target, operation, receipt_path):
             return await readback(page, target)
         if operation != 'verify' and not matches[0][2]:
             # It is still listed, so it was not deleted; but only a row's own edit link binds a press to it.
-            raise VpubError('wrong_work', "Studio lists this exact video without a link to its own edit page, as it lists an unfinished "
-                                          "draft, so no delete control can be bound to it. Nothing was pressed.")
+            raise VpubError('wrong_work', f"Studio lists this exact video {'as an unfinished draft ' if matches[0][3] else ''}without "
+                                          "a link to its own edit page, so no delete control can be bound to it. Nothing was pressed.")
         if operation != 'delete':
             return evidence(target, present=True, owned=True, list_complete=complete, fresh=True,
                             note=list_note(reads, matches, complete))
