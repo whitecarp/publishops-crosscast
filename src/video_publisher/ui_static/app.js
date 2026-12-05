@@ -113,6 +113,7 @@
       unknown_video: '没有记录视频文件',
       untitled: '无标题',
       needs_you: '需要处理',
+      needs_parts: '需要处理：{parts}还没加上',
       dismissed: '已由本人检查并移出待处理',
       slip_issuer: 'CrossCast 回执',
       d_platform: '平台',
@@ -372,6 +373,7 @@
       unknown_video: 'No video file on record',
       untitled: 'Untitled',
       needs_you: 'Needs you',
+      needs_parts: 'Needs you: {parts} not added yet',
       dismissed: 'Checked by you and taken off the list',
       slip_issuer: 'CrossCast receipt',
       d_platform: 'Platform',
@@ -833,12 +835,18 @@
     setView(children);
   }
 
+  // A verified publication can still need the person: name the parts it lacks, so the row says why without opening the slip.
+  function partNames(left, inSentence) {
+    const names = left.parts.map((part) => t('left_' + part)).join(lang === 'zh' ? '、' : ', ');
+    return inSentence && lang === 'en' ? names.toLowerCase() : names;
+  }
+
   function attemptRow(item) {
     const row = h('button', { type: 'button', class: 'attempt' + (item.attention ? ' attention' : ''), 'data-key': item.key, 'data-state': item.state,
       'aria-haspopup': 'dialog' },
       h('span', { class: 'platform' }, badge(item.platform), platformName(item.platform)),
       h('span', { class: 'what' }, stateMark(item.state, item.category), h('span', { class: 'code' }, item.state),
-        item.attention ? h('span', { class: 'flag' }, t('needs_you')) : null,
+        item.attention ? h('span', { class: 'flag' }, item.left ? t('needs_parts', { parts: partNames(item.left, true) }) : t('needs_you')) : null,
         item.dismissed ? h('span', { class: 'code' }, t('dismissed')) : null),
       h('span', { class: 'when' }, when(item.updated_at)),
       svg('M9 6l6 6-6 6'));
@@ -890,7 +898,7 @@
       item.hint ? h('p', { class: 'note' }, item.hint) : null));
     if (item.left) {
       blocks.push(h('div', { class: 'block' }, h('h3', null, t('sec_left')),
-        h('p', null, item.left.parts.map((part) => t('left_' + part)).join(lang === 'zh' ? '、' : ', ')),
+        h('p', null, partNames(item.left)),
         h('p', { class: 'note' }, item.left.note || t('left_default'))));
     }
     blocks.push(h('hr', { class: 'tear' }));

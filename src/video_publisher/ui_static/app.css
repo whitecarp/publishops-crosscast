@@ -269,7 +269,10 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .field input:focus, .field textarea:focus, .field select:focus { outline: 2px solid var(--blue); outline-offset: 0; border-color: var(--blue); }
 .choices { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .choices label, .check { display: inline-flex; align-items: center; gap: 7px; font-weight: 400; }
-.choices input, .check input { width: 16px; height: 16px; accent-color: var(--blue); }
+.choices input, .check input { width: 16px; height: 16px; margin: 0; accent-color: var(--blue); }
+/* The hint takes its own line under the label, so a phone never squeezes the two into narrow columns. */
+.check { flex-wrap: wrap; }
+.check .hint { flex-basis: 100%; padding-left: 23px; color: var(--ink-3); font-size: 13px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .results { position: sticky; top: 16px; display: grid; gap: 14px; }
 .verdict { font-size: 18px; font-weight: 600; }
