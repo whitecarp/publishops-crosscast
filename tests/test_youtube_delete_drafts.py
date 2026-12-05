@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from shared_chrome import ChromeCase, async_playwright
 import test_work_delete
+from test_youtube_playlists import DRAFT as FIELD_DRAFT
 import test_work_delete_youtube as deletion
 from test_work_delete_youtube import CHANNEL, OTHER, VIDEO, draft
 from video_publisher import audit_export, work_delete as wd, work_delete_state as state, work_delete_youtube as route
@@ -363,11 +364,12 @@ class StudioCopyTests(ChromeCase):
         hidden = '<ytcp-button hidden><button>Edit draft</button></ytcp-button>'
         icon = (f'<ytcp-video-row><img src="https://i.ytimg.com/vi/draftDDDDDD/default.jpg"><a id="video-title">{TITLE}</a>'
                 '<ytcp-icon-button role="button" aria-label="Edit draft"><svg></svg></ytcp-icon-button></ytcp-video-row>')
+        # FIELD_DRAFT is the stopped upload's row a field read found under Shorts, with no ID anywhere in it.
         rows = await self.rows_of(published_row(VIDEO, title='Draft', extra=hidden), draft_row('draftAAAAAA'),
                                   draft_row(None, words='zh-Hans'), draft_row('draftBBBBBB', words='zh-Hant', place='mark'),
-                                  draft_row('draftCCCCCC', place='edit'), icon)
+                                  draft_row('draftCCCCCC', place='edit'), icon, FIELD_DRAFT)
         self.assertEqual([(VIDEO, False, 'Draft'), ('draftAAAAAA', True, TITLE), (None, True, TITLE), ('draftBBBBBB', True, TITLE),
-                          ('draftCCCCCC', True, TITLE), ('draftDDDDDD', True, TITLE)],
+                          ('draftCCCCCC', True, TITLE), ('draftDDDDDD', True, TITLE), (None, True, 'crosscast e1bc62c1f38c4234')],
                          [(row['id'], row['draft'], row['title']) for row in rows])
         self.assertEqual(set(), rows[2]['ids'])
 
