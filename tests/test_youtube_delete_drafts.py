@@ -1,0 +1,227 @@
+"""Defect 6: a YouTube deletion's read-back on a channel that also has unfinished drafts. Synthetic Studio pages only; nothing is
+contacted. A draft's row is counted by whatever ID it shows, an unidentifiable one still keeps absence unproven and is named as a draft,
+and a draft that carries the deleted video's ID is that video still listed."""
+import re
+import unittest
+
+import test_work_delete_youtube as deletion
+from test_work_delete_youtube import CHANNEL, OTHER, VIDEO, draft
+from video_publisher import work_delete as wd, work_delete_state as state, work_delete_youtube as route
+from video_publisher import youtube_studio as yt
+from video_publisher.core import VpubError
+
+TITLE = 'Private draft words'
+NOTE_LIST = re.compile(r'(upload|short): pages=(\d+), rows=(\d+), resolved=(\d+), published=(\d+), drafts=(\d+), '
+                       r'drafts_identified=(\d+), drafts_unidentified=(\d+), result=([a-z_,]+)')
+
+
+def counts(note):
+    """Each list's counts and reason words, as the note gives them."""
+    found = {}
+    for tab, *numbers, result in NOTE_LIST.findall(note):
+        found[tab] = dict(zip(('pages', 'rows', 'resolved', 'published', 'drafts', 'drafts_identified', 'drafts_unidentified'),
+                              map(int, numbers)), result=result.split(','))
+    return found
+
+
+class DraftRowTests(deletion.OfflineCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.seed('youtube', VIDEO, CHANNEL)
+        self.page = deletion.FakeYouTube(self.target)
+        self.page.deleted = True
+
+    async def read(self):
+        result = await route.readback(self.page, self.target)
+        self.assertTrue(result['fresh'])
+        self.assertEqual(0, result['platform_writes'])
+        self.assert_unpressed()
+        # Only fixed words and counts: never a title, nor another video's ID.
+        for private in (TITLE, OTHER, 'draftAAAAAA', 'draftBBBBBB', 'Published words'):
+            self.assertNotIn(private, result['note'])
+        return result, counts(result['note'])
+
+    async def test_drafts_identified_by_thumbnail_edit_link_or_data_attribute_do_not_block_absence(self):
+        for via in (('thumbnail',), ('edit',), ('mark',), ('thumbnail', 'edit', 'mark')):
+            with self.subTest(via=via):
+                self.page.pages['upload'] = [[(OTHER, 'Published words'), draft('draftAAAAAA', TITLE, via=via)]]
+                result, lists = await self.read()
+                self.assertTrue(state.verified(result, self.target), result)
+                self.assertEqual({'pages': 1, 'rows': 2, 'resolved': 2, 'published': 1, 'drafts': 1, 'drafts_identified': 1,
+                                  'drafts_unidentified': 0, 'result': ['complete']}, lists['upload'])
+                self.assertIn('list=complete, cause=none, target=not_listed.', result['note'])
+
+    async def test_an_unidentifiable_draft_still_blocks_and_is_named_with_counts(self):
+        self.page.pages['upload'] = [[(OTHER, 'Published words'), draft(None, TITLE, via=())]]
+        result, lists = await self.read()
+        self.assertTrue(result['page_gone'])
+        self.assertFalse(result['list_complete'] or result['list_absent'] or result['present'])
+        self.assertFalse(state.verified(result, self.target))
+        self.assertEqual({'pages': 1, 'rows': 2, 'resolved': 1, 'published': 1, 'drafts': 1, 'drafts_identified': 0,
+                          'drafts_unidentified': 1, 'result': ['draft_rows_unidentified']}, lists['upload'])
+        self.assertIn('list=incomplete, cause=drafts, target=not_listed.', result['note'])
+        self.assertNotIn('unresolved_rows', result['note'])
+
+    async def test_a_draft_whose_places_name_two_videos_could_be_either(self):
+        self.page.pages['upload'] = [[draft('draftAAAAAA', TITLE, via=('thumbnail', 'other'))]]
+        result, lists = await self.read()
+        self.assertFalse(state.verified(result, self.target))
+        self.assertEqual((1, 0, ['draft_rows_unidentified']),
+                         (lists['upload']['drafts_unidentified'], lists['upload']['resolved'], lists['upload']['result']))
+
+    async def test_a_row_with_no_id_and_no_draft_words_is_not_called_a_draft(self):
+        self.page.pages['upload'] = [[(None, TITLE)]]
+        result, lists = await self.read()
+        self.assertFalse(state.verified(result, self.target))
+        self.assertEqual((1, 0, ['unresolved_rows']), (lists['upload']['published'], lists['upload']['drafts'], lists['upload']['result']))
+        self.assertIn('cause=other', result['note'])
+
+    async def test_a_draft_with_the_targets_id_is_presence_never_absence(self):
+        self.page.keep_target = True
+        for via in (('thumbnail',), ('mark',), ('thumbnail', 'other')):
+            with self.subTest(via=via):
+                self.page.pages['upload'] = [[(OTHER, 'Published words'), draft(VIDEO, TITLE, via=via)]]
+                result, lists = await self.read()
+                self.assertTrue(result['present'])
+                self.assertFalse(result['list_absent'] or result['page_gone'])
+                self.assertFalse(state.verified(result, self.target))
+                self.assertIn('target=listed_as_draft.', result['note'])
+                self.assertEqual(1, lists['upload']['drafts'])
+        # Present, so never deleted; but a draft's row has no edit link of its own to bind a press to.
+        self.page.pages['upload'] = [[draft(VIDEO, TITLE)]]
+        for operation in ('inspect', 'delete'):
+            with self.subTest(operation=operation), self.assertRaises(VpubError) as caught:
+                await route.execute(self.page, CHANNEL, self.target, operation, self.path)
+            self.assertEqual('wrong_work', caught.exception.code)
+        answer = await route.execute(self.page, CHANNEL, self.target, 'verify', self.path)
+        self.assertTrue(answer['present'])
+        self.assertFalse(state.verified(answer, self.target))
+        self.assertIn('target=listed_as_draft.', answer['note'])
+        self.assertNotIn('options', self.page.events)
+        self.assert_unpressed()
+
+    async def test_the_target_beside_its_own_draft_row_is_never_one_bound_row(self):
+        self.page.keep_target = True
+        self.page.pages['upload'] = [[(VIDEO, 'Approved'), draft(VIDEO, TITLE)]]
+        with self.assertRaises(VpubError) as caught:
+            await route.execute(self.page, CHANNEL, self.target, 'delete', self.path)
+        self.assertEqual('wrong_work', caught.exception.code)
+        self.assert_unpressed()
+
+    async def test_drafts_on_a_second_page(self):
+        first = [(OTHER, 'Published words'), ('published02', 'Published words')]
+        self.page.pages['upload'] = [first, [draft('draftAAAAAA', TITLE), draft('draftBBBBBB', TITLE, via=('edit',))]]
+        result, lists = await self.read()
+        self.assertTrue(state.verified(result, self.target), result)
+        self.assertEqual({'pages': 2, 'rows': 4, 'resolved': 4, 'published': 2, 'drafts': 2, 'drafts_identified': 2,
+                          'drafts_unidentified': 0, 'result': ['complete']}, lists['upload'])
+        self.assertEqual({'pages': 1, 'rows': 0, 'resolved': 0, 'published': 0, 'drafts': 0, 'drafts_identified': 0,
+                          'drafts_unidentified': 0, 'result': ['complete']}, lists['short'])
+
+        self.page.pages['upload'] = [first, [draft('draftAAAAAA', TITLE), draft(None, TITLE, via=())]]
+        result, lists = await self.read()
+        self.assertFalse(state.verified(result, self.target))
+        self.assertEqual((2, 4, 1, 1, ['draft_rows_unidentified']),
+                         tuple(lists['upload'][k] for k in ('pages', 'rows', 'drafts_identified', 'drafts_unidentified', 'result')))
+        self.assertIn('cause=drafts', result['note'])
+
+        # The target on page two as a draft is still the target listed.
+        self.page.keep_target = True
+        self.page.pages['upload'] = [first, [draft(VIDEO, TITLE)]]
+        result, _ = await self.read()
+        self.assertTrue(result['present'])
+        self.assertFalse(state.verified(result, self.target))
+
+    async def test_draft_words_in_english_and_chinese_studios(self):
+        for words in ('en', 'zh-Hans', 'zh-Hant'):
+            with self.subTest(words=words):
+                self.page.pages = {'upload': [[(OTHER, 'Published words')]], 'short': [[draft(None, TITLE, via=(), words=words)]]}
+                result, lists = await self.read()
+                self.assertFalse(state.verified(result, self.target))
+                self.assertEqual((1, 1, ['draft_rows_unidentified']),
+                                 (lists['short']['drafts'], lists['short']['drafts_unidentified'], lists['short']['result']))
+                self.assertEqual(['complete'], lists['upload']['result'])
+                self.page.pages['short'] = [[draft('draftAAAAAA', TITLE, words=words)]]
+                result, lists = await self.read()
+                self.assertTrue(state.verified(result, self.target), result)
+                self.assertEqual(1, lists['short']['drafts_identified'])
+
+    async def test_other_interference_is_named_apart_from_drafts(self):
+        self.page.pages['upload'] = [[draft('draftAAAAAA', TITLE)]]
+        self.page.pager = False
+        result, lists = await self.read()
+        self.assertEqual(['pagination_control_missing'], lists['upload']['result'])
+        self.assertIn('cause=other,', result['note'])
+        self.page.pages['upload'] = [[draft(None, TITLE, via=())]]
+        result, lists = await self.read()
+        self.assertEqual(['draft_rows_unidentified', 'pagination_control_missing'], lists['upload']['result'])
+        self.assertIn('cause=drafts+other,', result['note'])
+        self.page.pager, self.page.clean = True, False
+        result, lists = await self.read()
+        self.assertEqual(['draft_rows_unidentified', 'list_not_clean'], lists['upload']['result'])
+        self.page.clean = True
+        self.page.pages['upload'] = [[draft('draftAAAAAA', TITLE)], [draft('draftAAAAAA', TITLE)]]
+        result, lists = await self.read()
+        self.assertEqual(['repeated_ids'], lists['upload']['result'])
+        self.assertIn('cause=other,', result['note'])
+        self.page.pages['upload'] = [[draft('draftAAAAAA', '')]]
+        result, lists = await self.read()
+        self.assertEqual(['draft_titles_blank'], lists['upload']['result'])
+        self.assertIn('cause=drafts,', result['note'])
+        self.page.pages['upload'] = [[draft(f'draft{i:06d}', TITLE)] for i in range(21)]
+        result, lists = await self.read()
+        self.assertEqual((20, ['page_limit']), (lists['upload']['pages'], lists['upload']['result']))
+
+    async def test_the_note_reaches_the_receipt_and_the_command_answer(self):
+        self.page.pages['upload'] = [[(OTHER, 'Published words'), draft(None, TITLE, via=())]]
+        result, _ = await self.read()
+        saved = state.save_result(self.path, self.target, result)
+        self.assertEqual('DELETE_PENDING', saved['state'])
+        self.assertIn('draft_rows_unidentified', self.path.read_text(encoding='utf-8'))
+        self.assertEqual(result['note'], wd.public_result(saved)['evidence']['note'])
+        self.assertNotIn(TITLE, self.path.read_text(encoding='utf-8'))
+
+
+class ListedRowTests(unittest.TestCase):
+    """The row reading itself, on what LIST_ROWS gives back."""
+
+    def row(self, **fields):
+        return yt.listed_row({'href': '', 'title': 'Words', 'links': [], 'pictures': [], 'marks': [], 'signs': [], **fields})
+
+    def test_every_place_a_row_names_its_video(self):
+        for fields in ({'href': f'/video/{VIDEO}/edit'}, {'links': [f'https://studio.youtube.com/video/{VIDEO}/edit?o=U']},
+                       {'links': [f'https://studio.youtube.com/video/{VIDEO}/analytics/tab-overview']},
+                       {'links': [f'https://youtu.be/{VIDEO}']}, {'links': [f'https://www.youtube.com/watch?v={VIDEO}']},
+                       {'links': [f'https://www.youtube.com/shorts/{VIDEO}']},
+                       {'pictures': [f'https://i.ytimg.com/vi/{VIDEO}/mqdefault.jpg']},
+                       {'pictures': [f'https://i9.ytimg.com/vi_webp/{VIDEO}/mqdefault.webp?sqp=a&rs=b']}, {'marks': [VIDEO]}):
+            with self.subTest(fields=fields):
+                self.assertEqual(VIDEO, self.row(**fields)['id'])
+
+    def test_places_that_name_no_video_or_another_site(self):
+        for fields in ({'links': ['https://studio.youtube.com/channel/UCaaaaaaaaaaaaaaaaaaaaaa/videos']},
+                       {'links': [f'https://studio.youtube.com.example/video/{VIDEO}/edit']},
+                       {'links': [f'https://example.com/watch?v={VIDEO}']}, {'links': [f'https://www.youtube.com/watch?v={VIDEO}&v={OTHER}']},
+                       {'pictures': ['https://i.ytimg.com/img/no_thumbnail.jpg']},
+                       {'pictures': [f'https://example.com/vi/{VIDEO}/mqdefault.jpg']}, {'marks': ['too-short']},
+                       {'links': ['https://[broken']}, {'title': VIDEO}):
+            with self.subTest(fields=fields):
+                self.assertIsNone(self.row(**fields)['id'])
+
+    def test_disagreeing_places_name_no_one_video(self):
+        row = self.row(href=f'/video/{VIDEO}/edit', pictures=[f'https://i.ytimg.com/vi/{OTHER}/mqdefault.jpg'])
+        self.assertEqual(({VIDEO, OTHER}, None), (row['ids'], row['id']))
+
+    def test_studio_draft_words_only_as_whole_words(self):
+        for signs in (['Draft'], ['DRAFT'], ['EDIT DRAFT'], [' Edit\n draft '], ['草稿'], ['编辑草稿'], ['編輯草稿'], ['继续编辑'], ['繼續編輯']):
+            with self.subTest(signs=signs):
+                self.assertTrue(self.row(signs=signs)['draft'])
+        for signs in (['Drafts'], ['Draft saved'], ['Public'], ['公开'], ['草稿箱'], []):
+            with self.subTest(signs=signs):
+                self.assertFalse(self.row(signs=signs)['draft'])
+        # The title is the person's own words and is never read for Studio's.
+        self.assertFalse(self.row(title='Draft')['draft'])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -66,6 +66,29 @@ WORK_ROWS = """rows => rows.map(row => {
     return {href: row.querySelector('a[href^="/video/"][href$="/edit"]')?.getAttribute('href') || '', title: link?.innerText || '',
             visibility: cell('visibility'), date: cell('date'), views: cell('views'), comments: cell('comments'), likes: cell('ratings') || cell('likes')};
 })"""
+# What a deletion's read of Studio's list takes from each row. WORK_ROWS knows a row by its link to the video's edit page, which a field
+# run found missing from an unfinished draft's row, so this takes every place a row can name its video: its links, its thumbnail and a
+# data attribute. It also takes Studio's own short words on the row, but never from its title or description, which are the person's
+# and can say anything, Draft included. None of it is kept; listed_row counts it.
+LIST_ROWS = """rows => rows.map(row => {
+    const shown = e => !!e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden'
+        && !e.closest('[hidden],[aria-hidden="true"]');
+    const described = e => !!e.closest('#description,.description');
+    const theirs = e => described(e) || !!e.closest('#video-title');
+    const words = e => (e.innerText || e.textContent || '').trim();
+    const title = row.querySelector('#video-title');
+    const nodes = [row, ...row.querySelectorAll('*')];
+    return {href: row.querySelector('a[href^="/video/"][href$="/edit"]')?.getAttribute('href') || '', title: title ? words(title) : '',
+            links: [...row.querySelectorAll('a[href]')].filter(e => !described(e)).map(e => e.href),
+            pictures: [...row.querySelectorAll('img[src]')].map(e => e.src),
+            marks: nodes.flatMap(e => [e.getAttribute('data-video-id'), e.getAttribute('video-id')]).filter(Boolean),
+            signs: nodes.filter(e => !theirs(e) && shown(e) && (!e.children.length || e.matches('button,[role="button"]')))
+                .map(e => words(e) || e.getAttribute('aria-label') || '').filter(text => text && text.length <= 40)};
+})"""
+# Studio's own words on the row of an upload that was never published, in its English and Chinese interfaces: the row's badge, or its
+# button to go on editing it.
+DRAFT_SIGNS = re.compile(r"Draft|草稿|Edit draft|编辑草稿|編輯草稿|继续编辑|繼續編輯", re.I)
+VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 
 
 def count_of(text):
@@ -104,6 +127,44 @@ def work_items(rows, identity):
                                "visibility": studio_visibility(row.get("visibility")), "published_display": normalize(row.get("date")),
                                "views": count_of(row.get("views")), "comments": count_of(row.get("comments")), "likes": count_of(row.get("likes"))}
     return items
+
+
+def named_video(address):
+    """The one video an address in a Studio row is about, or None: one of Studio's own pages of a video, its watch page or Short, its
+    short link, or its thumbnail on YouTube's image servers."""
+    try:
+        parts = urlsplit(address or "")
+        host = parts.hostname or ""
+    except ValueError:
+        return None
+    path = parts.path
+    if not parts.scheme and not parts.netloc and path.startswith("/"):
+        host = "studio.youtube.com"  # The edit link as the page wrote it, before the browser resolved it.
+    if host == "studio.youtube.com":
+        found = re.fullmatch(r"/video/([A-Za-z0-9_-]{11})(?:/[A-Za-z0-9_/-]*)?", path)
+    elif host == "youtu.be":
+        found = re.fullmatch(r"/([A-Za-z0-9_-]{11})", path)
+    elif host in ("www.youtube.com", "youtube.com", "m.youtube.com"):
+        if path == "/watch":
+            asked = parse_qs(parts.query).get("v", [])
+            return asked[0] if len(asked) == 1 and VIDEO_ID.fullmatch(asked[0]) else None
+        found = re.fullmatch(r"/shorts/([A-Za-z0-9_-]{11})", path)
+    elif re.fullmatch(r"i\d{0,2}\.ytimg\.com", host):
+        found = re.fullmatch(r"/(?:vi|vi_webp)/([A-Za-z0-9_-]{11})/[^/]+", path)
+    else:
+        return None
+    return found[1] if found else None
+
+
+def listed_row(row):
+    """One row of Studio's content list, as a deletion's read counts it. Every video ID the row names anywhere is gathered, and the row
+    stands for one video only when they all agree: an unfinished draft's row can lack the edit link a published row has and still show
+    its thumbnail, and a row whose places disagree could be any of them. It is a draft when Studio's own words on it say so."""
+    ids = {named_video(address) for address in [row.get("href"), *row.get("links", []), *row.get("pictures", [])]}
+    ids.update(mark for mark in row.get("marks", []) if isinstance(mark, str) and VIDEO_ID.fullmatch(mark))
+    ids.discard(None)
+    return {"ids": ids, "id": next(iter(ids)) if len(ids) == 1 else None, "href": row.get("href") or "",
+            "draft": any(DRAFT_SIGNS.fullmatch(normalize(sign)) for sign in row.get("signs", [])), "title": normalize(row.get("title"))}
 
 
 def studio_metrics(blocks):
