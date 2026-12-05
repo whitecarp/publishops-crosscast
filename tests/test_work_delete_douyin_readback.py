@@ -12,7 +12,7 @@ from video_publisher.core import VpubError
 EXACT_PAGE = ('not_read', 'wrong_origin', 'wrong_path', 'query_or_fragment', 'wrong_page', 'no_platform_alert',
               'ambiguous_alerts', 'unrecognized_alert', 'deleted_notice')
 LIST = ('hidden_card', 'unresolved_id', 'duplicate_id', 'card_changed', 'row_count_changed',
-        'terminal_or_filter_unconfirmed', 'read_limit')
+        'terminal_or_filter_unconfirmed', 'read_limit', 'editor_replaced_list')
 # Everything a read-back note may say: its own codes and counts, never a title, an address or page text.
 NOTE = re.compile(r'(?:Deletion verified\.|Deletion is unconfirmed; verify only\.) Read-back: exact_page=(?:{}); '
                   r'list=(?:complete|(?:{codes})(?:,(?:{codes}))*); rows=\d+; resolved=\d+; private_unresolved=\d+\.'.format(

@@ -1,7 +1,7 @@
 """Free Creator Center deletion of one exact owned card, with no write retries."""
 import re
 import time
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, urljoin, urlsplit
 
 from . import browser_backends as bb, browser_runtime as rt, work_delete_state as state
 from .core import VpubError, stop_check
@@ -162,7 +162,164 @@ async def card_id(page, target, card, handle, words):
         await detail.close()
 
 
-async def own_list(page, target, *, diagnostics=None):
+PRIVATE_EDIT_MENU = 'ul.semi-dropdown-menu[class*="edit-menu-"] > li.semi-dropdown-item'
+# What a private card's read answers when its editor took the list's own tab: every card read so far went with the list.
+LIST_REPLACED = 'editor_replaced_list'
+
+
+def on_list(page):
+    """Whether this tab still shows the works list itself, at the one address owner() accepts."""
+    address = urlsplit(page.url)
+    return (address.scheme == 'https' and address.netloc == 'creator.douyin.com'
+            and address.path == urlsplit(bb.MANAGE).path and not address.query and not address.fragment)
+
+
+def private_editor_work(url):
+    """The work an editor address names, only in the exact form a field run saw: mid and enter_from=edit_item, nothing else."""
+    try:
+        fields = parse_qsl(urlsplit(url).query, keep_blank_values=True, strict_parsing=True, max_num_fields=2)
+        wid = bb.douyin_editor_work(url)
+    except ValueError:
+        return None
+    if (wid and re.fullmatch(r'[0-9]{10,25}', wid)
+            and set(fields) == {('mid', wid), ('enter_from', 'edit_item')}):
+        return wid
+    return None
+
+
+async def private_editor_id(page, target, card, handle, words):
+    """A private card's title opens nothing, so verification reads its ID from the editor its own 编辑作品 menu opens: the link the
+    bound menu item holds, or the one tab the list opens for it, whose address and words agree with the card. Nothing is typed or
+    saved, and no card is found by its words. Answers None when nothing proves an ID, and LIST_REPLACED when the editor took the
+    list's own tab. Inspect and delete never come here, so nothing read here lets a private card be pressed."""
+    label = card.get_by_text('编辑作品', exact=True)
+    if await label.count() != 1 or not await label.is_visible():
+        return None
+    item = page.locator(PRIVATE_EDIT_MENU).filter(has_text=re.compile(r'^\s*编辑作品\s*$'))
+    showing = page.locator('.semi-dropdown-showing')
+    if await rt.visible(item) or await showing.count():
+        return None  # A menu already open is no card's in particular.
+    await same_card(page, target, card, handle, words)
+    await guard(page)
+    try:
+        wid = await bound_menu_id(page, target, card, handle, words, label, item, showing)
+    except Exception as exc:
+        if type(exc).__name__ != 'TimeoutError':
+            raise
+        wid = None
+    if not on_list(page):
+        return LIST_REPLACED
+    await release_menu(page, target, card, handle, words, item, showing)
+    return wid
+
+
+async def bound_menu_id(page, target, card, handle, words, label, item, showing):
+    """Hover the card's own 编辑作品 and read the ID behind the one menu item that opens for it."""
+    await label.hover(timeout=5000)
+    if not await rt.look_until(page, lambda: rt.visible(item), 3000):
+        return None
+    # The menu sits outside the card, and only the trigger it marks as showing says whose it is.
+    opened_trigger = card.locator('[class*="edit-btn-"].semi-dropdown-showing')
+    held = []
+    try:
+        if await opened_trigger.count() != 1 or await showing.count() != 1:
+            return None
+        edit = await retain(item, 'private card edit menu item', held)
+        await guard(page)
+        await same_card(page, target, card, handle, words)
+        await same_node(item, edit, 'original edit menu item')
+        if (not await opened_trigger.is_visible() or await showing.count() != 1
+                or (await edit.inner_text()).strip() != '编辑作品'):
+            return None
+        links = item.locator('a[href]')
+        link_count = await links.count()
+        if link_count:
+            if link_count != 1 or not await links.is_visible():
+                return None
+            href = await links.get_attribute('href')
+            await same_node(item, edit, 'original edit menu item')
+            if not href or not await opened_trigger.is_visible() or await showing.count() != 1:
+                return None
+            return private_editor_work(urljoin(page.url, href))
+        return await child_editor_id(page, edit, words)
+    finally:
+        for node in held:
+            await node.dispose()
+
+
+async def child_editor_id(page, edit, words):
+    """Press the bound menu item and read the editor it opens. Only one tab the list opened, at the exact editor address, can
+    answer. The wait ends once that tab is there, or once the list's own tab leaves the list, which is how an editor opened in
+    place shows; there is no fixed wait for a tab that may never come."""
+    tabs = list(page.context.pages)
+
+    async def settled():
+        new = [tab for tab in page.context.pages if tab not in tabs]
+        if not on_list(page) or len(new) > 1 or (new and await new[0].opener() is not page):
+            return True  # Nothing more can prove this card's ID.
+        return bool(new) and private_editor_work(new[0].url) is not None
+
+    try:
+        stop_check('douyin')
+        await edit.click(timeout=5000)
+        await rt.look_until(page, settled, 10000)
+        new = [tab for tab in page.context.pages if tab not in tabs]
+        if not on_list(page) or len(new) != 1 or await new[0].opener() is not page:
+            return None
+        editor = new[0]
+        wid = private_editor_work(editor.url)
+        if not wid:
+            return None
+        await guard(editor)
+        try:
+            title, caption = await bb.douyin_editor_boxes(editor, wid)
+            shown = bb.douyin_card_says(await title.input_value(), await caption.inner_text())
+        except VpubError as failure:
+            if failure.code != 'layout_changed':
+                raise
+            return None  # An editor laid out otherwise names no work here; the card stays unresolved.
+        await guard(editor)
+        if bb.douyin_card_words(words) in shown and private_editor_work(editor.url) == wid:
+            return wid
+        return None
+    finally:
+        # Only what the list opened: another tab is not this read's to close.
+        for tab in list(page.context.pages):
+            if tab not in tabs and await tab.opener() is page:
+                await tab.close()
+
+
+async def release_menu(page, target, card, handle, words, item, showing):
+    """Hover this card's own title so its menu closes before the next card's opens. A menu left open is no card's in particular,
+    so the next private card would stay unresolved and the whole list pending."""
+    async def closed():
+        return not await showing.count() and not await rt.visible(item)
+
+    if await closed():
+        return
+    await guard(page)
+    await same_card(page, target, card, handle, words)
+    try:
+        await card.locator(bb.DOUYIN_NAME).hover(timeout=5000)
+    except Exception as exc:
+        if type(exc).__name__ != 'TimeoutError':
+            raise
+        return
+    await rt.look_until(page, closed, 5000)
+
+
+async def back_to_list(page):
+    """The editor took the list's own tab. Nothing more is read from it, but the tab goes back to the list rather than stay on a
+    work's editor. If the page won't leave, say for a prompt about leaving the editor, the read is pending all the same."""
+    from patchright.async_api import Error as BrowserError
+    await guard(page)
+    try:
+        await page.goto(bb.MANAGE, wait_until='commit', timeout=20000)
+    except (BrowserError, TimeoutError):
+        pass
+
+
+async def own_list(page, target, *, diagnostics=None, verify_private=False):
     await guard(page)
     await page.goto(bb.MANAGE, wait_until='domcontentloaded', timeout=60000)
     cards = page.locator(bb.DOUYIN_CARD)
@@ -181,7 +338,7 @@ async def own_list(page, target, *, diagnostics=None):
         checks['list'].append('terminal_or_filter_unconfirmed')
     if count > 100:
         checks['list'].append('read_limit')
-    matches, seen, held, observed, finished = [], set(), [], [], False
+    matches, seen, held, observed, finished, replaced = [], set(), [], [], False, False
     try:
         # Absence requires every card in the bounded read to have a distinct ID.
         for index in range(min(count, 100)):
@@ -195,7 +352,15 @@ async def own_list(page, target, *, diagnostics=None):
             handle = await card.element_handle()
             held.append(handle)
             observed.append((card, handle, words))
-            wid = await card_id(page, target, card, handle, words)
+            if verify_private and await card.get_by_text('私密', exact=True).count():
+                wid = await private_editor_id(page, target, card, handle, words)
+                if wid == LIST_REPLACED:
+                    checks['list'].append(LIST_REPLACED)
+                    checks['private_unresolved'] += 1
+                    replaced = True
+                    break
+            else:
+                wid = await card_id(page, target, card, handle, words)
             await same_card(page, target, card, handle, words)
             if not wid or wid in seen:
                 complete = False
@@ -208,6 +373,13 @@ async def own_list(page, target, *, diagnostics=None):
                 matches.append((card, handle, words))
         if len(matches) > 1:
             raise VpubError('wrong_work', 'More than one card resolves to this exact work ID.')
+        if replaced:
+            # The cards read so far went with the list. A target already seen among them stays present: nothing read since
+            # says it is gone, and absence would need the whole list read again.
+            checks['resolved'] = len(seen)
+            await back_to_list(page)
+            finished = True
+            return matches, False
         await owner(page, target)
         # Opening a later popup can replace an earlier, already-read card while
         # leaving the count unchanged. Absence needs every observed binding intact.
@@ -289,10 +461,10 @@ def readback_note(checks, confirmed):
             f"rows={checks['rows']}; resolved={checks['resolved']}; private_unresolved={checks['private_unresolved']}.")
 
 
-async def readback(page, target, writes=0):
+async def readback(page, target, writes=0, *, verify_private=False):
     checks = {}
     gone = await exact_gone(page, target, diagnostics=checks)
-    matches, complete = await own_list(page, target, diagnostics=checks)
+    matches, complete = await own_list(page, target, diagnostics=checks, verify_private=verify_private)
     try:
         return evidence(target, present=bool(matches), owned=bool(matches), page_gone=gone and not matches,
                         list_absent=not matches and complete, list_complete=complete, fresh=True,
@@ -310,7 +482,7 @@ async def execute(page, actual, target, operation, receipt_path):
         if operation == 'verify':
             # Verify needs one fresh scan after the exact-page read, not two
             # scans opening every card's popup. It never reaches delete controls.
-            return await readback(page, target)
+            return await readback(page, target, verify_private=True)
         matches, complete = await own_list(page, target)
         if not matches:
             return await readback(page, target)
@@ -359,7 +531,7 @@ async def execute(page, actual, target, operation, receipt_path):
         await final_control.click(timeout=15000)
         await page.wait_for_timeout(3000)
         await guard(page)
-        return await readback(page, target, writes)
+        return await readback(page, target, writes, verify_private=True)
     except Exception as exc:
         if type(exc).__name__ != 'TimeoutError':
             raise
