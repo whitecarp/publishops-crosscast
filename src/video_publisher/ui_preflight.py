@@ -10,6 +10,9 @@ import re
 
 from .core import (PLATFORMS, VpubError, X_POST_LIMIT, douyin_caption, douyin_caption_units, language_tag, title_limit, x_post_text,
                    x_weighted_length)
+# Where YouTube's refused < and > are, and how far a post runs over X's limit, come from the helpers the CLI's refusals use,
+# so the composer and vpub plan always name the same characters and the same numbers.
+from .text_hints import angle_brackets, x_overflow
 
 # The numbers load_plan writes inline. tests/test_ui_preflight.py builds real plans at these limits, so the two can't drift apart unseen.
 DESCRIPTION_LIMIT = 2000
@@ -22,48 +25,6 @@ INSTAGRAM_CAPTION_LIMIT = 2200
 LANGUAGES = ("zh-Hans", "zh-Hant", "en", "ja", "und")
 HASHTAG = re.compile(r"#?\w+")
 TAG_BREAKS = re.compile(r"[,，\r\n]")
-CONTEXT = 12  # Characters shown on each side of an angle bracket.
-
-
-# --- Stand-ins for the shared text hints ------------------------------------------------------------------------------------------
-# video_publisher.text_hints (angle_brackets, x_overflow) is being written alongside this module and isn't in this branch yet. These
-# two private copies return exactly its shapes. Swap point: once it lands, replace the two assignments below them with
-#     from .text_hints import angle_brackets, x_overflow
-# and delete the copies; nothing else here changes.
-
-# Longest first, so <-> is one double arrow rather than a left arrow and a right one.
-ARROWS = (("<->", "↔"), ("<=>", "⇔"), ("->", "→"), ("<-", "←"), ("=>", "⇒"), ("<=", "≤"), (">=", "≥"), ("<<", "«"), (">>", "»"))
-LOOK_ALIKE = {"<": "‹", ">": "›"}
-
-
-def _angle_brackets(text):
-    """Every < and > in text, where it is and what to write instead. YouTube refuses both in a title or description.
-
-    index counts characters from 0; line and column count from 1, as an editor shows them."""
-    found = []
-    for index, char in enumerate(text):
-        if char not in LOOK_ALIKE:
-            continue
-        suggestion = LOOK_ALIKE[char]
-        for sequence, replacement in ARROWS:
-            if any(start >= 0 and text.startswith(sequence, start) for start in range(index - len(sequence) + 1, index + 1)):
-                suggestion = replacement
-                break
-        line_start = text.rfind("\n", 0, index) + 1
-        context = text[max(0, index - CONTEXT):index + CONTEXT + 1].replace("\r", " ").replace("\n", " ")
-        found.append({"char": char, "index": index, "line": text.count("\n", 0, index) + 1, "column": index - line_start + 1,
-                      "context": context, "suggestion": suggestion})
-    return found
-
-
-def _x_overflow(count, limit):
-    """Where a weighted count stands against X's limit: over and remaining are both whole numbers, and at most one of them isn't 0."""
-    return {"count": count, "limit": limit, "over": max(0, count - limit), "remaining": max(0, limit - count)}
-
-
-angle_brackets = _angle_brackets
-x_overflow = _x_overflow
-# --- End of the stand-ins ---------------------------------------------------------------------------------------------------------
 
 
 def words(value):
