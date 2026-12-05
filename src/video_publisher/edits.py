@@ -59,6 +59,11 @@ def validate_patch(platform, value, verifying=False, ai_generated=True):
             raise VpubError('links_disabled','Correction copy excludes external URLs.')
         if platform=='youtube' and len(p['description'].encode())>5000:
             raise VpubError('description_too_long','YouTube description exceeds the local 5000-byte budget.')
+        # A correction meets the same refusal of < and > as an upload, so it is named here, before Studio opens. A read-back only compares.
+        if platform=='youtube' and not verifying:
+            for field,code in (('title','invalid_title'),('description','invalid_description')):
+                if brackets := angle_bracket_message(field,p[field]):
+                    raise VpubError(code,brackets)
         if 'tags' in p and (not isinstance(p['tags'],list) or not all(isinstance(t,str) and t.strip() and not any(c in t for c in ',\r\n\x00') for t in p['tags'])
                             or (platform=='bilibili' and not 1<=len(p['tags'])<=10)):
             raise VpubError('invalid_tags','Tags are a list of nonempty words without commas or new lines; Bilibili takes 1 to 10.')
