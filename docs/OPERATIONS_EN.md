@@ -714,6 +714,19 @@ When a browser command fails, CrossCast keeps a small local record of the step t
 
 `vpub stop` pauses publishing and browser commands. The tool never clears a stop by itself: once a person has looked at the reason and dealt with it, `vpub stop --clear` lifts it (that removes the file `vpub stop` and `vpub status` name).
 
+## See it in your browser: the local console
+
+```sh
+vpub ui
+vpub ui --port 8765 --no-browser
+```
+
+`vpub ui` opens a read-only page on your computer. It reads the same local records as `vpub status`: the sign-ins each platform left on this computer, every attempt for every video on every platform with its receipt, and a preflight page. The preflight page checks the title, description and tags by the plan's own limits as you type, such as Douyin's title length, the `<` and `>` YouTube refuses (with where they are and a character to use instead) and how many characters an X post has left as X weighs them. Click a receipt to see its state, its error code and the exact next command; commands are there to copy, and the console never runs them.
+
+It opens no platform page and no background browser, contacts no platform and changes no record; it cannot tell whether a sign-in still works, so use `vpub auth status` for that. The preflight only counts: it saves no plan and publishes nothing. To publish, run `vpub prepare` and then `vpub go` in the command line, which check again and ask you to confirm. Settings only shows folders and preferences; the Pro add-on is not on sale yet, so its license field is a placeholder that cannot activate anything or go online.
+
+The page is served on `127.0.0.1` only, with no option to let another computer in. By default it takes a free port, writes one JSON line with the address to stderr and opens your default browser; `--port` picks the port and `--no-browser` only writes the address. Each start makes a new token that every request from the page must carry, and only `127.0.0.1` or `localhost` with that port is accepted as the address, so other websites cannot read or trigger it through your browser. Press Ctrl+C to stop it; the token ends with it.
+
 ## Free up disk space
 
 ```sh
