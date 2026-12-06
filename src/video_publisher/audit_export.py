@@ -33,6 +33,8 @@ COMMANDS = set("publish go resume verify edit edit-work delete works stats statu
 FAULTS = {'before_press', 'after_press', 'delete_readback_lost', 'external'}
 SEEN = {'once', 'absent', 'draft', 'duplicate', 'unclear'}
 FIELDS = {'title','description','tags','visibility','schedule','cover','portrait','chapters','widgets','caption','crop','language','playlist'}
+# Why a Douyin read-back left its post unconfirmed: the fixed codes of browser_backends.DOUYIN_READ_BACK_SAYS, which say nothing of the post itself.
+READ_BACK_REASONS = set("list_not_ready list_ended_without_card list_end_not_reached card_not_found_within_bound list_passed_upload list_changed card_waiting id_unreadable id_mismatch not_new newness_unproven more_than_one_new title_mismatch caption_mismatch schedule_not_shown no_discovery_record".split())
 
 def choice(v, values):
     return v if isinstance(v, str) and v in values else 'other' if v is not None else None
@@ -372,7 +374,8 @@ def export_data(root=None,*,since=None,until=None,times='relative',exact_sizes=F
             blocked_phase=choice(receipt.get('blocked_phase'),PHASES),error_code=choice(obj(receipt.get('error') or data.get('error')).get('code'),CODES),last_look=last_look(receipt.get('last_look')),
             final_submit_attempted=boolean(receipt.get('final_submit_attempted')),final_presses=integer(receipt.get('final_presses')),
             uploads_started=sum(e['type']=='transition' and e.get('kind')=='browser' and e.get('phase')=='selecting_media' and e.get('ref')==ref(key) for e in events),
-            readback=dict(source=choice(rb.get('source'),{'page','list','platform','api','browser','creator','studio'}),verified=boolean(rb.get('verified')),differs=[f for f in rb.get('differs',[]) if f in FIELDS] if isinstance(rb.get('differs'),list) else [],still_a_draft=boolean(receipt.get('still_a_draft')),id_present=bool(receipt.get('id')),under_review=boolean(receipt.get('under_review'))),
+            readback=dict(source=choice(rb.get('source'),{'page','list','platform','api','browser','creator','studio'}),verified=boolean(rb.get('verified')),differs=[f for f in rb.get('differs',[]) if f in FIELDS] if isinstance(rb.get('differs'),list) else [],still_a_draft=boolean(receipt.get('still_a_draft')),id_present=bool(receipt.get('id')),under_review=boolean(receipt.get('under_review')),
+                          reason=choice(receipt.get('readback_reason'),READ_BACK_REASONS),cards_read=integer(receipt.get('readback_cards_read'))),
             parts={k:choice(receipt.get(k),STATES) for k in ('chapters_state','widgets_state')},edits=edits,dismissed=boolean(data.get('dismissed')),fault=choice(obj(receipt.get('fault')).get('point'),FAULTS),
             observations=[dict(seen=e['seen'],t=e['at']) for e in events if e['type']=='observation' and e.get('ref')==ref(key)],
             t_started=when(data.get('started_at')),t_updated=when(row.get('updated_at')),t_verified=when(receipt.get('verified_at')),day=utc(timestamp(data.get('started_at')))[:10] if timestamp(data.get('started_at')) else None,
