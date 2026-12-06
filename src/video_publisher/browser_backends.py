@@ -771,7 +771,8 @@ DOUYIN_READ_BACK_CARDS = 60
 DOUYIN_MORE_MS = 6000  # How long one move of the list waits for more cards.
 # A card shows its time to the minute, by Douyin's clock, and an upload's start is by this computer's.
 DOUYIN_CLOCK_GRACE = timedelta(minutes=5)
-# The works list a page last read in full, kept for a read-back that follows it on that page: id(page) -> (when, page, identity, works, cards).
+# The works list a page last read in full, kept for a read-back that follows it on that page in the same command, as the publish step's
+# read is followed by its read-back: id(page) -> (when, page, identity, works, cards). execute() starts each command without one.
 DOUYIN_LIST_READS = {}
 DOUYIN_REUSE_SECONDS = 60
 # Each title node's words, and of its card the words besides it, its one time and whether it shows: the parts douyin_card_status and
@@ -1569,6 +1570,7 @@ async def verify(page, platform, identity, receipt):
 
 async def execute(page, platform, identity, payload):
     action = payload["action"]
+    DOUYIN_LIST_READS.clear()  # A list another command read is not this one's to confirm a work by.
     if action == 'edit':
         from .browser_edits import execute as edit
         return await edit(page, platform, identity, payload)
