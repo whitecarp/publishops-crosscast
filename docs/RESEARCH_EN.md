@@ -40,3 +40,6 @@ Source: [X web video upload](https://help.x.com/en/using-x/x-videos). Implementa
 
 Related links: [Meta's Instagram API collection](https://www.postman.com/meta/instagram/documentation/6yqw8pt/instagram-api?entity=request-23987686-1ff01566-3509-48bd-a0f4-8571a91ccfdf)
 
+## Archived dataset
+
+A reproducible engineering dataset is archived on Zenodo. Please cite it by its DOI: [10.5281/zenodo.24758398](https://doi.org/10.5281/zenodo.24758398).
