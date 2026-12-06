@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
-from video_publisher import browser_backends
+from video_publisher import browser_backends, browser_forms
 from shared_chrome import ChromeCase, async_playwright
 
 OWNER = "me"
@@ -117,6 +117,54 @@ class PublicReadBackTests(ChromeCase):
             self.assertEqual(cards_read, result.get("readback_cards_read"))
         self.assertNotIn(TITLE, result["note"])  # The reason is said in fixed words, never with the post's own.
 
+    # Past the first ten cards.
+
+    async def test_a_new_card_past_the_first_ten_is_found_and_confirmed(self):
+        """Thirteen posts went up after this one, so its card is the fourteenth. Only its own time shows it came after the upload began."""
+        self.show(newer=13)
+        result = await self.verify()
+        self.assert_verified(result)
+        self.assertGreaterEqual(result["readback_cards_read"], 14)
+        self.assertEqual(1, len(self.loads))
+
+    async def test_a_known_work_past_the_first_ten_is_confirmed_where_it_is(self):
+        self.show(newer=13)
+        result = await self.verify(id=OURS)
+        self.assert_verified(result)
+        self.assertEqual(14, result["readback_cards_read"])  # Read up to its card and no further.
+        self.assertEqual(1, len(self.loads))
+        self.assertEqual([f"/creator-micro/work-management/work-detail/{OURS}"], self.details)  # Only a card with its title is opened.
+
+    async def test_an_older_card_with_this_title_past_the_first_ten_is_not_taken_for_it(self):
+        """The list read before the upload held only its first cards, so an older card further down is missing from it and looks new.
+        Its own time says it is older, and the read stops there."""
+        self.show(newer=13, ours=False, extra=[card(OTHER, f"{TITLE} {CAPTION}", self.old)])
+        result = await self.verify()
+        self.assertNotIn("id", result)
+        self.assert_pending(result, "list_passed_upload", 14)
+        self.assertEqual([], self.details)
+
+    async def test_a_card_past_the_first_ten_whose_time_cannot_be_read_is_not_taken_for_it(self):
+        self.show(newer=13, ours=False, extra=[card(OTHER, f"{TITLE} {CAPTION}", None)])
+        result = await self.verify()
+        self.assertNotIn("id", result)
+        self.assert_pending(result, "newness_unproven")
+
+    async def test_a_new_card_among_the_first_cards_shown_is_taken_without_moving_the_list(self):
+        """The first ten answer as works() has always read them, which is as many as the list shows at first."""
+        self.show(older=8, batch=5)
+        result = await self.verify()
+        self.assert_verified(result)
+        self.assertEqual(5, result["readback_cards_read"])
+
+    async def test_a_new_card_past_the_first_ten_beside_another_new_one_with_its_title_is_not_chosen(self):
+        self.show(newer=13, extra=[card(OTHER, f"{TITLE} {CAPTION}", self.now)])
+        result = await self.verify()
+        self.assertNotIn("id", result)
+        self.assert_pending(result, "more_than_one_new")
+
+    # One rule for the words.
+
     async def test_spacing_one_comparison_evened_out_and_the_other_did_not_is_the_same_card(self):
         """The card shows a no-break space where the title has a space. The first comparison evened that out and took the card for this
         upload's; the second compared the words as they came and didn't, so the post stayed SUBMITTED_UNVERIFIED with its ID on record."""
@@ -126,6 +174,77 @@ class PublicReadBackTests(ChromeCase):
     async def test_that_spacing_is_the_same_card_when_its_id_is_already_known(self):
         self.show(words=f"Round 2&nbsp;test {CAPTION}")
         self.assert_verified(await self.verify(id=OURS))
+
+    # No second load once the ID is known.
+
+    async def test_a_work_found_by_its_title_is_confirmed_from_the_same_read(self):
+        self.show()
+        self.assert_verified(await self.verify())
+        self.assertEqual(1, len(self.loads))
+
+    async def test_the_read_after_publishing_is_not_made_again_to_confirm_it(self):
+        """The publish step reads the list, finds the new card's ID, and hands it to the read-back, which went and loaded the whole list again."""
+        self.show()
+        receipt = {"identity": OWNER, "title": TITLE, "expected_text": TITLE, "expected_caption": CAPTION, "visibility": "public",
+                   "final_submit_attempted": True, "final_presses": 1, "before_ids": self.before(), "same_title_cards_before": 0}
+
+        class Tx:
+            platform, identity = "douyin", OWNER
+            options = {"title": TITLE}
+
+            def __init__(self):
+                self.receipt = dict(receipt)
+
+            def save(self, **changes):
+                self.receipt.update(changes)
+                return dict(self.receipt)
+        tx = Tx()
+        result = await browser_forms.finish(self.page, tx, self.before())
+        self.assert_verified(result)
+        self.assertEqual(1, len(self.loads))
+
+    # Saying why.
+
+    async def test_a_list_that_ends_without_the_card_says_so_and_how_many_cards_it_read(self):
+        self.show(ours=False, older=15)
+        result = await self.verify(id=OURS)
+        self.assert_pending(result, "list_ended_without_card", 15)
+        self.assertIn("15 cards", result["note"])
+        self.assertEqual(1, len(self.loads))
+
+    async def test_a_list_that_stops_coming_before_its_end_is_not_taken_for_its_end(self):
+        self.show(ours=False, older=15, ends=False)
+        self.assert_pending(await self.verify(id=OURS), "list_end_not_reached", 15)
+
+    async def test_a_long_list_is_read_only_so_far(self):
+        self.show(ours=False, older=30)
+        with patch.object(browser_backends, "DOUYIN_READ_BACK_CARDS", 12):
+            self.assert_pending(await self.verify(id=OURS), "card_not_found_within_bound", 12)
+
+    async def test_a_card_with_this_title_and_another_id_is_not_this_work(self):
+        self.show(ours=False, extra=[card(OTHER, f"{TITLE} {CAPTION}", self.now)])
+        result = await self.verify(id=OURS)
+        self.assert_pending(result, "id_mismatch")
+        self.assertEqual(OURS, result["id"])
+
+    async def test_a_card_with_this_title_that_was_there_before_the_upload_is_not_this_one(self):
+        self.show(ours=False, extra=[card(OTHER, f"{TITLE} {CAPTION}", self.old)])
+        result = await self.verify(before_ids=self.before() + [OTHER])
+        self.assertNotIn("id", result)
+        self.assert_pending(result, "not_new")
+
+    async def test_a_card_still_under_review_says_so(self):
+        self.show(ours=False, extra=['<div class="video-card-content-1"><div class="info-title-text-1">' + f"{TITLE} {CAPTION}" + "</div><span>审核中</span></div>"])
+        result = await self.verify()
+        self.assertEqual(("platform_review", "UNDER_REVIEW"), (result["phase"], result["platform_status"]))
+        self.assert_pending(result, "card_waiting")
+        self.assertEqual([], self.details)
+
+    async def test_a_confirmed_read_clears_the_reason_an_earlier_one_left(self):
+        self.show()
+        result = await self.verify(id=OURS, readback_reason="list_end_not_reached", readback_cards_read=60)
+        self.assert_verified(result)
+        self.assertEqual(1, result["readback_cards_read"])
 
 
 class WordsAndReasonsTests(unittest.TestCase):
@@ -140,6 +259,21 @@ class WordsAndReasonsTests(unittest.TestCase):
         for title, shown in (("Version 1.2", "Version 12"), ("We are now here", "We are nowhere"), ("Round 2 test", "Round 3 test"), ("", "Anything")):
             with self.subTest(title=title):
                 self.assertFalse(has(title, shown))
+
+    def test_a_list_read_from_its_links_gives_no_new_work_without_the_title(self):
+        """A list whose cards are links is read whole, with no look at the title, so the title is held to each work where the new one is chosen."""
+        receipt = {"title": TITLE, "before_ids": [], "visibility": "public"}
+        found = {OTHER: {"id": OTHER, "url": "u", "text": "Another post"}}
+        kept, reason = browser_backends.douyin_discovered(receipt, found, {"stop": "links", "cards_read": 1, "unopened": []}, None)
+        self.assertNotIn("id", kept)
+        self.assertEqual("card_not_found_within_bound", reason)
+
+    def test_a_card_is_held_to_the_title_and_to_the_words_its_receipt_expects(self):
+        """An edit sets the words a receipt expects to the new title. A card showing only the old one isn't confirmed, as before."""
+        found = {OURS: {"id": OURS, "text": f"{TITLE} {CAPTION}"}}
+        self.assertEqual((True, None), browser_backends.douyin_confirmed({"id": OURS, "title": TITLE, "expected_text": TITLE}, found, {}))
+        self.assertEqual((False, "title_mismatch"),
+                         browser_backends.douyin_confirmed({"id": OURS, "title": TITLE, "expected_text": "Edited title"}, found, {}))
 
 
 if __name__ == "__main__":
