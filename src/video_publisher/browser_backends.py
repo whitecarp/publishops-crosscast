@@ -761,13 +761,170 @@ async def douyin_card_id(page, name, card):
 
 DOUYIN_LIST_SECONDS = 45
 DOUYIN_LIST_ENDS = re.compile('没有更多作品|暂无作品|暂无内容')
+# Those words said by themselves, for a read-back that has to know the list has shown everything. A person's words on a card can say anything.
+# Only the words above are known; a 了 after them, or dashes and dots around them, is allowed for. Seeing them only ever ends a read early.
+DOUYIN_LIST_END = re.compile(r'^[\s\-—–·.。]*(?:没有更多作品|暂无作品|暂无内容)了?[\s\-—–·.。]*$')
+# works() opens the first ten cards, as it always has. A read-back goes on past them when it has to, moving the list on for more, up to
+# DOUYIN_READ_BACK_CARDS cards. Going on costs a look at each card's words and time; only a card with the upload's title is opened.
+DOUYIN_FIRST_CARDS = 10
+DOUYIN_READ_BACK_CARDS = 60
+DOUYIN_MORE_MS = 6000  # How long one move of the list waits for more cards.
+# A card shows its time to the minute, by Douyin's clock, and an upload's start is by this computer's.
+DOUYIN_CLOCK_GRACE = timedelta(minutes=5)
+# The works list a page last read in full, kept for a read-back that follows it on that page: id(page) -> (when, page, identity, works, cards).
+DOUYIN_LIST_READS = {}
+DOUYIN_REUSE_SECONDS = 60
+# Each title node's words, and of its card the words besides it, its one time and whether it shows: the parts douyin_card_status and
+# douyin_card_time read, taken in one go so that nothing is put together across a redraw.
+DOUYIN_TITLE_ROWS = """names => names.map(name => {
+  const card = name.closest('[class^="video-card-content-"]');
+  const title = card && card.querySelector('[class^="info-title-text-"]');
+  const times = card ? [...card.querySelectorAll('[class^="info-time-"]')].filter(node => !node.closest('[class^="info-title-text-"]')) : [];
+  return {words: name.innerText, card: !!card, shown: name.getClientRects().length > 0,
+          status: card ? (title ? card.innerText.replace(title.innerText, '') : card.innerText) : '', time: times.length === 1 ? times[0].innerText : null};
+})"""
+# The list's last title brought into view, and each box around it that scrolls taken to its foot, which is when a list loads more. Nothing is pressed.
+DOUYIN_TO_THE_FOOT = """name => {
+  name.scrollIntoView({block: 'end'});
+  for (let box = name.parentElement; box; box = box.parentElement)
+    if (box.scrollHeight > box.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(box).overflowY)) box.scrollTop = box.scrollHeight;
+  if (document.scrollingElement) document.scrollingElement.scrollTop = document.scrollingElement.scrollHeight;
+}"""
 
 
-async def works(page, platform, identity, must_answer=False):
+def douyin_time_shown(text):
+    """The time a card's own time node shows, as this computer's local time, or None unless it shows exactly one, as douyin_card_time reads it."""
+    found = list(DOUYIN_CARD_TIME.finditer(normalize(text))) if text else []
+    try:
+        return datetime(*map(int, found[0].groups())) if len(found) == 1 else None
+    except ValueError:
+        return None
+
+
+def douyin_upload_began(receipt):
+    """When the upload began, as a card's own time would show it, less DOUYIN_CLOCK_GRACE, or None if its record can't say."""
+    try:
+        began = datetime.fromisoformat(str(receipt['started_at']).replace('Z', '+00:00'))
+    except (KeyError, ValueError):
+        return None
+    if began.tzinfo is None:
+        return None
+    return (began.astimezone() - DOUYIN_CLOCK_GRACE).replace(tzinfo=None, second=0, microsecond=0)
+
+
+def douyin_schedule_ahead(receipt):
+    """Whether this upload is scheduled for a time still to come, or for one its record can't give. Until then its card waits and opens
+    nothing, and douyin_scheduled_card compares a count made on the list as it first loads, so a read-back doesn't move the list on."""
+    schedule = receipt.get('schedule')
+    if not schedule:
+        return False
+    try:
+        return datetime.now(timezone.utc) < datetime.fromisoformat(schedule['at'])
+    except (KeyError, TypeError, ValueError):
+        return True
+
+
+def douyin_list_kept(page, identity, found, cards):
+    """Keeps a works list just read on this page for the read-back that may follow it there (douyin_read_list)."""
+    for key in [key for key, kept in DOUYIN_LIST_READS.items() if time.monotonic() - kept[0] > DOUYIN_REUSE_SECONDS]:
+        del DOUYIN_LIST_READS[key]
+    DOUYIN_LIST_READS[id(page)] = (time.monotonic(), page, identity, dict(found), cards)
+
+
+async def douyin_list_ended(page):
+    """Whether the list says, by itself and outside every card, that it has shown everything."""
+    for end in await page.get_by_text(DOUYIN_LIST_END).all():
+        if await end.is_visible() and await end.evaluate("""node => !node.closest('[class^="video-card-content-"]')"""):
+            return True
+    return False
+
+
+async def douyin_more_cards(page, titles, shown):
+    """Moves the list on from its last title and waits up to DOUYIN_MORE_MS for more. Whether more came. Each look checks the page for a platform's check, as a read does."""
+    await titles.nth(shown - 1).evaluate(DOUYIN_TO_THE_FOOT)
+    for _ in range(DOUYIN_MORE_MS // 500):
+        await page.wait_for_timeout(500)
+        await risk_check(page)
+        if await titles.count() > shown:
+            return True
+        if await douyin_list_ended(page):
+            return False
+    return False
+
+
+async def douyin_read_on(page, identity, titles, wanted, *, until=None, before=None, since=None, more=True, details):
+    """The works list for a read-back, from its first card. Only a card whose words `wanted` takes is opened for its ID; one still waiting,
+    or not showing, is counted in details['unopened'] instead, with its place and time. The read goes past the first ten cards when `more`
+    allows, moving the list on, until the card with the ID `until`, the list's own end, DOUYIN_READ_BACK_CARDS cards, a move that brings no
+    more, or, for a look for a new card (`since`), a card past the first ten whose own time is before the upload began: in a list with its
+    newest first, nothing below that is new. Looking for a new card by the list read before the upload (`before`), the first ten answer as
+    they always have, and the read goes on only if no card there with the title is new or still waiting. details['stop'] says how it ended
+    and details['cards_read'] how many cards it went through; it never takes a card it didn't reach for one that isn't there."""
+    details.update(cards_read=0, unopened=[], stop=None)
+    found, at = {}, 0
+    bound = DOUYIN_READ_BACK_CARDS if more else DOUYIN_FIRST_CARDS
+
+    def stop(why):
+        details['stop'] = why
+        return found
+
+    def settled():
+        # Of the first ten, or of fewer if the list showed fewer at first, as works() has always read them.
+        return (before is not None and at <= DOUYIN_FIRST_CARDS
+                and (any(key not in before for key in found) or any(card['waiting'] for card in details['unopened'])))
+    while True:
+        rows = await titles.evaluate_all(DOUYIN_TITLE_ROWS)
+        while at < len(rows):
+            if at >= bound:
+                return stop('bound' if more else 'first_cards')
+            if at == DOUYIN_FIRST_CARDS and settled():
+                return stop('first_cards')
+            row, at = rows[at], at + 1
+            details['cards_read'] = at
+            when = douyin_time_shown(row['time'])
+            if since is not None and at > DOUYIN_FIRST_CARDS and when is not None and when < since:
+                return stop('passed_upload')
+            if not row['card'] or not wanted(douyin_card_words(row['words'])):
+                continue
+            waiting = douyin_card_is_waiting(normalize(row['status']))
+            if waiting or not row['shown']:
+                details['unopened'].append({'at': at - 1, 'time': when, 'waiting': waiting})
+                continue
+            name = titles.nth(at - 1)
+            # The list can change under a long read, so the title pressed has to say what was read from it.
+            if await titles.count() < at or douyin_card_words(await name.inner_text()) != douyin_card_words(row['words']):
+                return stop('list_changed')
+            work = await douyin_card_id(page, name, name.locator('xpath=ancestor::div[starts-with(@class,"video-card-content-")]'))
+            # A card that moved this tab sends it back to the list, which then starts again from its first cards.
+            if urlsplit(page.url).path != urlsplit(MANAGE).path or await titles.count() < at:
+                return stop('list_changed')
+            if not work:
+                details['unopened'].append({'at': at - 1, 'time': when, 'waiting': False})
+                continue
+            found[work] = {'id': work, 'url': work_url('douyin', identity, work), 'text': row['words'], 'at': at - 1, 'time': when}
+            if work == until:
+                return stop('found')
+        if await douyin_list_ended(page):
+            return stop('list_end')
+        if not more or settled():
+            return stop('first_cards')
+        if at >= bound:
+            return stop('bound')
+        if not await douyin_more_cards(page, titles, len(rows)):
+            return stop('no_more')
+
+
+async def works(page, platform, identity, must_answer=False, *, wanted=None, until=None, before=None, since=None, more=True, details=None):
+    """The account's works on the first page of its own list. Given `wanted`, Douyin's list is read for a read-back instead, as
+    douyin_read_on says. For Douyin, `details` is told how many cards were read and why the read stopped, either way."""
     if platform == "youtube":
         from .youtube_studio import works as studio_works
         return await studio_works(page, identity)
     url = MANAGE if platform == "douyin" else f"https://www.instagram.com/{identity}/" if platform == "instagram" else f"https://x.com/{identity}"
+    reading_back = platform == 'douyin' and wanted is not None
+    details = {} if details is None else details
+    if platform == 'douyin':
+        details.update(cards_read=0, unopened=[], stop='not_ready')
     await page.goto(url, wait_until="domcontentloaded", timeout=60000)
     # A field read found Douyin's list empty at 5 seconds and filled by 15, so ten seconds could answer that an account had no works.
     for _ in range(DOUYIN_LIST_SECONDS if platform == 'douyin' else 10):
@@ -775,13 +932,20 @@ async def works(page, platform, identity, must_answer=False):
         await risk_check(page)
         found = await links(page, platform, identity)
         if found:
+            if platform == 'douyin':
+                details.update(cards_read=len(found), stop='links')
+                if not reading_back:
+                    douyin_list_kept(page, identity, found, len(found))
             return found
         if platform == 'douyin':
             # Creator Center cards use click handlers rather than hrefs.
             # Opening a work's own page or edit page is read-only; nothing is saved or deleted here.
-            titles = page.locator('[class^="info-title-text-"]')
+            titles = page.locator(DOUYIN_NAME)
             if await titles.locator('visible=true').count():
-                for title in (await titles.all())[:10]:
+                if reading_back:
+                    return await douyin_read_on(page, identity, titles, wanted, until=until, before=before, since=since, more=more, details=details)
+                first = (await titles.all())[:DOUYIN_FIRST_CARDS]
+                for title in first:
                     text = await title.inner_text()
                     card = title.locator('xpath=ancestor::div[starts-with(@class,"video-card-content-")]')
                     # A title outside any card says nothing CrossCast can read, and asking its card for words would wait out the whole timeout.
@@ -790,8 +954,11 @@ async def works(page, platform, identity, must_answer=False):
                     k = await douyin_card_id(page, title, card)
                     if k:
                         found[k] = {'id': k, 'url': work_url(platform, identity, k), 'text': text}
+                douyin_list_kept(page, identity, found, len(first))
+                details.update(cards_read=len(first), stop='first_cards')
                 return found
             if await page.get_by_text(DOUYIN_LIST_ENDS).locator('visible=true').count():
+                details['stop'] = 'list_end'
                 return {}
     if must_answer:
         raise VpubError('list_not_ready', "The account's list of works didn't load, so nothing could be compared with it. No video was selected.", 'Try again in a moment.')
@@ -1147,9 +1314,184 @@ def posted_around(post, moment):
         return False
 
 
+# Why a Douyin read-back didn't confirm its post, in fixed words. The code goes on the receipt as readback_reason, with how many cards were
+# read as readback_cards_read, and the audit export takes both (audit_export.READ_BACK_REASONS), so neither says anything of the post itself.
+DOUYIN_READ_BACK_SAYS = {
+    'list_not_ready': "Creator Center's works list didn't load",
+    'list_ended_without_card': "the works list came to its end without its card",
+    'list_end_not_reached': "the works list gave no more cards and didn't say it had ended",
+    'card_not_found_within_bound': "its card wasn't among the cards this read goes through",
+    'list_passed_upload': "the works list went on to cards older than the upload without its card",
+    'list_changed': "the works list changed or loaded again part way through the read",
+    'card_waiting': "a card with its title is still under review or scheduled, and opens nothing yet",
+    'id_unreadable': "a card with its title was found, and its ID couldn't be read",
+    'id_mismatch': "cards with its title were found, and none has its ID",
+    'not_new': "no card with its title is shown to be new since the upload",
+    'newness_unproven': "a card with its title past the first ten cards doesn't show a time after the upload began",
+    'more_than_one_new': "more than one new card has its title",
+    'title_mismatch': "the card with its ID doesn't show its title",
+    'caption_mismatch': "the card with its ID doesn't show exactly its title and caption",
+    'schedule_not_shown': "the card with its ID doesn't show its scheduled time",
+    'no_discovery_record': "it has no ID, and its record has nothing to find one by",
+}
+DOUYIN_STOPPED = {'list_end': 'list_ended_without_card', 'bound': 'card_not_found_within_bound', 'first_cards': 'card_not_found_within_bound',
+                  'links': 'card_not_found_within_bound', 'passed_upload': 'list_passed_upload', 'list_changed': 'list_changed', 'not_ready': 'list_not_ready'}
+
+
+def douyin_said(reason, details):
+    return {'readback_reason': reason, 'readback_cards_read': details.get('cards_read')}
+
+
+def douyin_why(said):
+    read = said['readback_cards_read']
+    return DOUYIN_READ_BACK_SAYS[said['readback_reason']] + (f" ({read} cards read)." if type(read) is int else ".")
+
+
+def douyin_not_found(found, details):
+    """Why a read that went looking for a card didn't come back with it: a card with the title it couldn't open, cards with the title that
+    were other works, or how the read ended. Not seeing a card is never taken for its absence; each of these leaves the post unconfirmed."""
+    unopened = details.get('unopened') or []
+    if details.get('stop') == 'not_ready':
+        return 'list_not_ready'
+    if any(card['waiting'] for card in unopened):
+        return 'card_waiting'
+    if found:
+        return 'id_mismatch'
+    if unopened:
+        return 'id_unreadable'
+    return DOUYIN_STOPPED.get(details.get('stop'), 'list_end_not_reached')
+
+
+def douyin_discovered(receipt, found, details, since):
+    """The receipt with the ID of the one card that is this upload's, or as it was, with why not. Among the first ten cards that is, as it
+    always was, a card with its title that the list read before the upload didn't hold. That list held only the first cards, so a card further
+    down is missing from it however old it is: there only its own time, at or after the upload began, shows it is new, and a card that can't
+    show either way leaves the answer open."""
+    if details.get('stop') == 'not_ready':
+        return receipt, 'list_not_ready'
+    # A list read from its links holds every work on it, so the title is held to each here as well as in the read.
+    titled = {key: work for key, work in found.items() if douyin_card_has(receipt['title'], work.get('text'))}
+    fresh = [work for key, work in titled.items() if key not in receipt['before_ids']]
+    shown_new = [work for work in fresh if work.get('at', 0) < DOUYIN_FIRST_CARDS or (since is not None and work.get('time') is not None and work['time'] >= since)]
+    doubtful = len(fresh) - len(shown_new) + sum(not card['waiting'] and card['at'] >= DOUYIN_FIRST_CARDS for card in details.get('unopened') or [])
+    matches = douyin_new_works('douyin', receipt, shown_new)
+    if len(matches) == 1 and not doubtful:
+        return {**receipt, 'id': matches[0]['id'], 'url': matches[0]['url']}, None
+    if len(matches) > 1:
+        return receipt, 'more_than_one_new'
+    if doubtful:
+        return receipt, 'newness_unproven'
+    if shown_new:
+        # Only a private upload's own rule turns a new card away: its whole text, and no card saying the same before the upload.
+        said = douyin_card_says(receipt.get('title') or '', receipt.get('expected_caption') or '')
+        return receipt, 'not_new' if any(douyin_card_words(work['text']) in said for work in shown_new) else 'caption_mismatch'
+    if titled and not any(card['waiting'] for card in details.get('unopened') or []):
+        return receipt, 'not_new'
+    return receipt, douyin_not_found({}, details)
+
+
+def douyin_confirmed(receipt, found, details):
+    """Whether the card with this receipt's ID reads as its upload's, by the same rule that finds it, and why not otherwise."""
+    # The title it was found by, and the words its receipt expects, which an edit sets to the new title. The read held a card to those.
+    titles = [words for words in (receipt.get('title'), receipt.get('expected_text')) if words]
+    card = found.get(str(receipt['id']))
+    if card is None:
+        # A read with no title to go by, or one from links, holds other works too, which say nothing of cards with this title.
+        titled = {key: work for key, work in found.items() if titles and all(douyin_card_has(words, work.get('text')) for words in titles)}
+        return False, douyin_not_found(titled, details)
+    if not all(douyin_card_has(words, card.get('text')) for words in titles):
+        return False, 'title_mismatch'
+    if receipt.get('visibility') == 'private' and 'expected_caption' in receipt:
+        # Its card and its edit page are all there is to compare, so the whole text has to be right.
+        if type(receipt['id']) is not str:
+            return False, 'id_mismatch'
+        if douyin_card_words(card.get('text')) not in douyin_card_says(receipt.get('title') or '', receipt['expected_caption']):
+            return False, 'caption_mismatch'
+    if receipt.get('schedule') and datetime.now(timezone.utc) < datetime.fromisoformat(receipt['schedule']['at']):
+        # Before its time, only the work showing that time proves the schedule took, rather than it having gone out already.
+        if receipt['schedule']['stamp'] not in card.get('text', ''):
+            return False, 'schedule_not_shown'
+    return True, None
+
+
+async def douyin_read_list(page, identity, receipt, details):
+    """The works list for the read-back of a work whose ID is known. The publish step reads the list, finds the new card's ID and hands it
+    straight here, and this used to load the whole list again to read it a second time. A read this page made moments ago that holds this
+    work is used as it is. Otherwise one read goes past the first ten cards if it has to, until this work's card."""
+    work = str(receipt['id'])
+    kept = DOUYIN_LIST_READS.pop(id(page), None)
+    if (kept and kept[1] is page and kept[2] == identity and time.monotonic() - kept[0] <= DOUYIN_REUSE_SECONDS
+            and urlsplit(page.url).path == urlsplit(MANAGE).path and work in kept[3]):
+        details.update(cards_read=kept[4], stop='reused')
+        return kept[3]
+    title = receipt.get('title') or receipt.get('expected_text')
+    if not title:
+        # With no title to tell its card by, the first ten are opened, as they always were.
+        return await works(page, 'douyin', identity, details=details)
+    return await works(page, 'douyin', identity, wanted=lambda words: douyin_card_has(title, words), until=work,
+                       more=not douyin_schedule_ahead(receipt), details=details)
+
+
+async def verify_douyin(page, identity, receipt):
+    """A Douyin upload read back from Creator Center's works list, which is read once: what finds the work's ID also confirms it. Each look
+    at a card's words goes by douyin_card_has, so a card taken for this upload's once is taken for it again. A post that stays unconfirmed
+    says why in readback_reason, and how many cards were read in readback_cards_read."""
+    details, found, reason = {}, None, None
+    if not receipt.get('id') and receipt.get('final_submit_attempted') and 'before_ids' in receipt:
+        if receipt.get('title') and isinstance(receipt['before_ids'], list):
+            since = douyin_upload_began(receipt)
+            title = receipt['title']
+            found = await works(page, 'douyin', identity, wanted=lambda words: douyin_card_has(title, words), before=receipt['before_ids'],
+                                since=since, more=since is not None and not douyin_schedule_ahead(receipt), details=details)
+            receipt, reason = douyin_discovered(receipt, found, details, since)
+        else:
+            await works(page, 'douyin', identity, details=details)  # Nothing can be told by a title, and the list is still loaded for the looks below.
+            found = None
+    if not receipt.get('id'):
+        if receipt.get("final_submit_attempted") is False and not receipt.get("final_presses"):
+            # Nothing was pressed, so there is nothing of it to find. See verify().
+            return {**receipt, "state": "PREPARATION_INCOMPLETE", "platform_writes": 0, **douyin_said(None, details),
+                    "note": "This attempt stopped before its final press, so nothing was submitted. vpub resume picks it up again and never presses twice."}
+        said = douyin_said(reason or 'no_discovery_record', details)
+        if await douyin_scheduled_card(page, receipt):
+            return {**receipt, **DOUYIN_SCHEDULED, 'verified_at': now(), **douyin_said(None, details)}
+        if receipt.get('title') and await douyin_card_under_review(page, receipt['title']):
+            return {**receipt, 'state':'SUBMITTED_UNVERIFIED', 'phase':'platform_review',
+                    'platform_status':'UNDER_REVIEW', 'review_url':MANAGE, 'error':None,
+                    'note':'Matching submitted card is under platform review; verify later, never reupload.', **said}
+        return {**receipt, "state": "SUBMITTED_UNVERIFIED", **said,
+                "note": "No durable work ID; inspect the original work, never reupload automatically. Not confirmed because " + douyin_why(said)}
+    url = work_url('douyin', identity, receipt["id"])
+    if found is None:
+        found = await douyin_read_list(page, identity, receipt, details)
+    present, reason = douyin_confirmed(receipt, found, details)
+    said = douyin_said(reason, details)
+    result = {**receipt, "url": url, "state": "SUBMISSION_VERIFIED" if present else "SUBMITTED_UNVERIFIED",
+              'phase':'complete' if present else 'readback_pending', 'error':None if present else receipt.get('error'),
+              "verification_source": "independent_browser_dom", "verified_at": now(), **said,
+              "note": "Work and expected text verified on the signed-in page; cover pixels and anonymous playback are separate." if present else
+                      "Expected work/text not yet verified; do not upload again. Not confirmed because " + douyin_why(said)}
+    # Read again each time from the work's own card. A field run's UNDER_REVIEW, written when it was submitted, stayed for
+    # four hours after the work was public, and on a record whose work had been deleted by hand, because nothing rewrote it.
+    # With no title there's no card to tell it by, and a card that can't be read says nothing either way.
+    result.pop('platform_status', None)
+    from patchright.async_api import Error as BrowserError
+    try:
+        reviewing = bool(receipt.get('title')) and await douyin_card_under_review(page, receipt['title'])
+    except BrowserError:
+        reviewing = False
+    if reviewing:
+        result['platform_status'] = 'UNDER_REVIEW'
+        result['note'] = ("The work is there with its expected text, and Douyin still marks it as under review (审核中)." if present else
+                          "Douyin still marks this work as under review (审核中), so it can't be checked yet. Run vpub verify again later; do not upload again.")
+    return result
+
+
 async def verify(page, platform, identity, receipt):
     if receipt.get('identity') and receipt['identity'].casefold() != identity.casefold():
         raise VpubError('wrong_account', 'Original receipt belongs to another signed-in account.')
+    if platform == 'douyin':
+        return await verify_douyin(page, identity, receipt)
     if platform == 'x' and receipt.get('schedule') and not receipt.get('id'):
         return await verify_scheduled_x(page, identity, receipt)
     if not receipt.get('id') and receipt.get('final_submit_attempted') and 'before_ids' in receipt:
@@ -1158,7 +1500,7 @@ async def verify(page, platform, identity, receipt):
             matches = await x_new_posts(page, identity, receipt, wait_for_player=True)
         else:
             matches = douyin_new_works(platform, receipt, [v for k,v in found.items() if k not in receipt['before_ids'] and
-                                                         receipt.get('title') and douyin_card_has(receipt['title'], v['text'])])
+                                                         receipt.get('title') and normalize(receipt['title']) in normalize(v['text'])])
         if len(matches) == 1:
             receipt = {**receipt, 'id':matches[0]['id'], 'url':matches[0]['url']}
             if platform == 'x':
@@ -1178,12 +1520,6 @@ async def verify(page, platform, identity, receipt):
             # Only a receipt that says so counts: one with no word on it at all proves nothing, and stays unconfirmed below.
             return {**receipt, "state": "PREPARATION_INCOMPLETE", "platform_writes": 0,
                     "note": "This attempt stopped before its final press, so nothing was submitted. vpub resume picks it up again and never presses twice."}
-        if platform == 'douyin' and await douyin_scheduled_card(page, receipt):
-            return {**receipt, **DOUYIN_SCHEDULED, 'verified_at': now()}
-        if platform == 'douyin' and receipt.get('title') and await douyin_card_under_review(page, receipt['title']):
-            return {**receipt, 'state':'SUBMITTED_UNVERIFIED', 'phase':'platform_review',
-                    'platform_status':'UNDER_REVIEW', 'review_url':MANAGE, 'error':None,
-                    'note':'Matching submitted card is under platform review; verify later, never reupload.'}
         return {**receipt, "state": "SUBMITTED_UNVERIFIED", "note": "No durable work ID; inspect the original work, never reupload automatically."}
     if platform == "youtube":
         return await verify_youtube(page, receipt)
@@ -1193,45 +1529,33 @@ async def verify(page, platform, identity, receipt):
         # Current Reel pages are not articles. Confirm ownership from this
         # account's grid first, then read the actual permalink and caption.
         owned = (await works(page, platform, identity)).get(str(receipt['id']))
-    if platform == "douyin":
-        found = await works(page, platform, identity)
-        present = str(receipt["id"]) in found
-    else:
-        # A field run found a Reel's own address goes on to its viewer, which has no caption to read, while /p/ shows the same post with one.
-        await page.goto(f"https://www.instagram.com/p/{receipt['id']}/" if platform == 'instagram' else url, wait_until="domcontentloaded", timeout=60000)
-        if platform == 'x':
-            try:
-                await post_row(page, receipt['id']).first.wait_for(timeout=20000)
-            except Exception:
-                pass
-        expected = receipt.get("expected_text")
-        if platform == "instagram":
-            # Everything read below, as soon as all of it shows. A page that never shows it gets the same four seconds.
-            async def shown():
-                return (await visible(page.locator('a[href="/'+identity+'/"]')) and await visible(page.locator('video'))
-                        and (not expected or await instagram_caption_says(page, identity, expected)))
-            await look_until(page, shown, 4000)
-        await risk_check(page)
-        present = str(receipt["id"]) in await links(page, platform, identity)
-        if platform == "instagram":
-            # An arbitrary video/player or the browser address is not evidence.
-            author = await visible(page.locator('a[href="/'+identity+'/"]'))
-            present = bool(owned and author and await visible(page.locator('video')) and instagram_address_is(page.url, identity, receipt['id']))
-        if expected and platform == "instagram":
-            present = present and await instagram_caption_says(page, identity, expected)
-        elif expected:
-            said = x_words if platform == "x" else normalize
-            present = present and said(expected) in said(await page.locator("body").inner_text())
-        if platform == 'x' and present and receipt.get('final_submit_attempted'):
-            present = await x_post_reads_as_this_upload(page, receipt)
-    if platform == 'douyin' and receipt.get('expected_text'):
-        present = present and douyin_card_has(receipt['expected_text'], found.get(str(receipt['id']), {}).get('text', ''))
-    if platform == 'douyin' and present and receipt.get('visibility') == 'private' and 'expected_caption' in receipt:
-        # Its card and its edit page are all there is to compare, so the whole text has to be right.
-        present = type(receipt['id']) is str and douyin_card_words(found[receipt['id']]['text']) in douyin_card_says(receipt.get('title') or '', receipt['expected_caption'])
-    if platform == 'douyin' and present and receipt.get('schedule') and datetime.now(timezone.utc) < datetime.fromisoformat(receipt['schedule']['at']):
-        # Before its time, only the work showing that time proves the schedule took, rather than it having gone out already.
-        present = receipt['schedule']['stamp'] in found.get(str(receipt['id']), {}).get('text', '')
+    # A field run found a Reel's own address goes on to its viewer, which has no caption to read, while /p/ shows the same post with one.
+    await page.goto(f"https://www.instagram.com/p/{receipt['id']}/" if platform == 'instagram' else url, wait_until="domcontentloaded", timeout=60000)
+    if platform == 'x':
+        try:
+            await post_row(page, receipt['id']).first.wait_for(timeout=20000)
+        except Exception:
+            pass
+    expected = receipt.get("expected_text")
+    if platform == "instagram":
+        # Everything read below, as soon as all of it shows. A page that never shows it gets the same four seconds.
+        async def shown():
+            return (await visible(page.locator('a[href="/'+identity+'/"]')) and await visible(page.locator('video'))
+                    and (not expected or await instagram_caption_says(page, identity, expected)))
+        await look_until(page, shown, 4000)
+    await risk_check(page)
+    present = str(receipt["id"]) in await links(page, platform, identity)
+    if platform == "instagram":
+        # An arbitrary video/player or the browser address is not evidence.
+        author = await visible(page.locator('a[href="/'+identity+'/"]'))
+        present = bool(owned and author and await visible(page.locator('video')) and instagram_address_is(page.url, identity, receipt['id']))
+    if expected and platform == "instagram":
+        present = present and await instagram_caption_says(page, identity, expected)
+    elif expected:
+        said = x_words if platform == "x" else normalize
+        present = present and said(expected) in said(await page.locator("body").inner_text())
+    if platform == 'x' and present and receipt.get('final_submit_attempted'):
+        present = await x_post_reads_as_this_upload(page, receipt)
     note = "Work and expected text verified on the signed-in page; cover pixels and anonymous playback are separate."
     if platform == 'x' and receipt.get('discovery_source') == X_DISCOVERY_SOURCE:
         note = ("One fresh own video post matches the bound native attempt and exact text. This is correlation, not independent verification of posted video bytes; "
@@ -1240,20 +1564,6 @@ async def verify(page, platform, identity, receipt):
               'phase':'complete' if present else 'readback_pending', 'error':None if present else receipt.get('error'),
               "verification_source": "independent_browser_dom", "verified_at": now(),
               "note": note if present else "Expected work/text not yet verified; do not upload again."}
-    if platform == 'douyin':
-        # Read again each time from the work's own card. A field run's UNDER_REVIEW, written when it was submitted, stayed for
-        # four hours after the work was public, and on a record whose work had been deleted by hand, because nothing rewrote it.
-        # With no title there's no card to tell it by, and a card that can't be read says nothing either way.
-        result.pop('platform_status', None)
-        from patchright.async_api import Error as BrowserError
-        try:
-            reviewing = bool(receipt.get('title')) and await douyin_card_under_review(page, receipt['title'])
-        except BrowserError:
-            reviewing = False
-        if reviewing:
-            result['platform_status'] = 'UNDER_REVIEW'
-            result['note'] = ("The work is there with its expected text, and Douyin still marks it as under review (审核中)." if present else
-                              "Douyin still marks this work as under review (审核中), so it can't be checked yet. Run vpub verify again later; do not upload again.")
     return result
 
 
