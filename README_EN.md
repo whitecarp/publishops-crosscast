@@ -108,6 +108,9 @@ Read comments and reply only in the commenter's language, see @ mentions, send s
 ### 📊 Stats
 See your works, views and engagement, and check several platforms at once for new comments and changes in stats. It can also tell you what's unfinished and what to do next.
 
+### 🖥️ Local console
+`vpub ui` opens a read-only console in your browser that listens on 127.0.0.1 only: the sign-in records each platform left on this computer, each video's receipt state on every platform with the next command to run, a preflight check as you write, and local settings. It never contacts a platform and never runs a command for you; to publish or retry, run the command it shows in your terminal.
+
 ### 🎛️ Bilibili widgets
 Add related-video cards, follow buttons, polls and ratings to your own Bilibili videos.
 
@@ -133,6 +136,7 @@ Publishing and daily operations are all in the MIT-licensed core. Pro is a separ
 - **Collections and playlists**: create, change, add and remove works (reordering aside)
 - **Bilibili widgets**: related video, follow, poll and rating
 - **Safety and recovery**: guardrails, the ledger and receipts, `vpub status` and `vpub resume`
+- **Local console**: `vpub ui`, read-only, for local sign-in records, the release queue and receipts
 
 **Pro add-on** (paid, not on sale yet, installed separately)
 
