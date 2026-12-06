@@ -35,6 +35,10 @@ YouTube 欄中其他 API 項目同樣需要付費附加元件；`vpub capabiliti
 
 當前限制以本頁表格及[最新驗證](VALIDATION.md)為準；以下版本記錄不是新的待辦清單。
 
+## 0.17.0 — 會說明原因的回讀、本機控制台與重建的官網
+
+抖音上傳後的回讀，兩次標題比對改用同一套文字規則；需要時會在同一次載入中繼續往下讀過前十張卡片（最多 60 張），並以找到作品 ID 的同一次讀取確認作品；作品仍未確認時，會以固定代碼記錄原因及讀過的卡片數。X 上傳前會先查 Media Studio 的媒體庫，沿用已以該檔案命名的素材；素材打不開時，各以專屬代碼停下（`x_media_listed_twice`、`x_media_failed`、`x_media_processing`、`x_media_no_form` 或 `x_media_not_listed`），並在回執中保留最後一次查看的結果。YouTube 刪除回讀可區分 Studio 列表中未完成的草稿與真正不見的作品，刪除仍須完整證明才算確認。抖音刪除會等待抖音自己的「已刪除」提示，並讀取私密卡片自己的編輯 ID。預檢會指出 YouTube 在標題、說明或章節標題中拒收的 `<` 或 `>`、所在位置及可替換的符號（`->` 可換成 `→`），也會說明 X 貼文超出上限多少、需刪減多少；`vpub edit` 對這類 YouTube 修正會在開啟 Studio 前就拒絕。新增 `vpub ui`：只監聽 127.0.0.1 的唯讀本機控制台。官網與三份 README 全面重建。以上變更都尚未在真實帳號上跑過。[升級說明](OPERATIONS.md#0170升級時的變化)。
+
 ## 0.16.0 — 付費 API 附加元件、內含 bili-cli、status 與 cleanup
 
 X、Instagram 與 YouTube 的官方 API 路徑移至獨立的付費附加元件，其他路徑維持免費與 MIT 授權。附加元件目前還沒有開賣，因此原本使用官方 API 的 YouTube 設定，請執行一次 `vpub auth login youtube --method browser` 登入，改用免費路徑。營運匯報、完整讀取與郵件提醒也移至附加元件。YouTube 新增透過 Studio 的免費背景瀏覽器路徑，可依標題加入播放清單並排程發布。`vpub playlist`、YouTube 儲存與留言按讚也可透過 YouTube 自己的頁面免費使用。`vpub collection` 現在涵蓋 B站合集（包含更名），以及在 X 兩個版本的網站上把貼文加入書籤夾、也把它移出書籤夾；X 路徑現在同時支援舊版與重建後的新版網站；`vpub covers portrait` 不用 AI 就能製作直式封面。`vpub edit` 現在涵蓋 B站與抖音的標題和簡介、B站的封面和章節，以及 YouTube 的章節。上傳時可在 B站與 YouTube 加章節、加入 B站或抖音合集、建立缺少的 YouTube 播放清單，並可在 X 與抖音排程（Instagram 完全不能排程）。`--draft-only` 現在適用於所有平台（B站結果為 `DRAFT_SAVED`，其他為 `PREVIEW_READY`）。留言新增 YouTube 的置頂與移除、B站的刪除與移除，以及 X 與 Instagram 的刪除（自己的留言）；刪除只有在確實證明留言已不在時才算完成。安全限制保護每一則回覆、私信與按讚。套件內含 bili-cli 1.2.1 及 `bili` 指令。新增 `vpub status`、`vpub cleanup`，`vpub messages sync` 也可讀取 B站 @ 提及與私信會話預覽。移除 `inbox`（改用 `messages`）、`--manage-playlists` 與 `--bilingual`。[升級說明](OPERATIONS.md#0160升級時的變化)。
