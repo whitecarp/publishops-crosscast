@@ -15,7 +15,7 @@ from .core import DOUYIN_TOO_LONG, VpubError, douyin_caption, douyin_caption_uni
 from .browser_runtime import failure_message, look_until, risk_check, unique_visible, visible
 from .progress import stage
 from .browser_backends import (STUDIO_DATES, STUDIO_TIMES, X_CHOSEN_TIME, YT_DONE_WINDOW, YT_EDIT_DRAFT, YT_ZH_SCHEDULE_HEADING, choose_file, choose_in_picker, normalize, studio_offsets, studio_read, studio_style, studio_zone_offsets_agree,
-                               upload_file, wait_until, work_url, works, verify, verify_scheduled_x, x_chosen_time_says, x_new_works, x_new_posts, x_schedule_baseline, x_schedule_moment, douyin_card_stamp, douyin_card_status, douyin_new_works, douyin_cards_at, douyin_cards_titled, douyin_form_differs, douyin_leave_caption, douyin_scheduled_card, douyin_type_caption, DOUYIN_SCHEDULED)
+                               upload_file, wait_until, work_url, works, verify, verify_scheduled_x, x_chosen_time_says, x_new_works, x_new_posts, x_schedule_baseline, x_schedule_moment, douyin_card_has, douyin_card_stamp, douyin_card_status, douyin_card_under_review, douyin_new_works, douyin_cards_at, douyin_cards_titled, douyin_form_differs, douyin_leave_caption, douyin_scheduled_card, douyin_type_caption, DOUYIN_SCHEDULED)
 
 X_CLOCK = re.compile(r'\d{1,2}:\d{2}\s*[AP]M', re.I)
 YT_DIALOG = 'ytcp-uploads-dialog'
@@ -89,8 +89,9 @@ async def finish(page, tx, before):
     for attempt in range(8):
         found = await works(page, tx.platform, tx.identity)
         if tx.platform == 'douyin':
-            cards = page.locator('[class^="video-card-content-"]').filter(has_text=tx.options['title'])
-            if await cards.count() == 1 and '审核中' in await douyin_card_status(cards):
+            # The card is looked for by the one words rule the read-back uses (douyin_card_has), so the publish step and the read-back can't
+            # disagree about a card whose title shows its spacing differently.
+            if await douyin_card_under_review(page, tx.options['title']):
                 return tx.save(state='SUBMITTED_UNVERIFIED', phase='platform_review', platform_status='UNDER_REVIEW',
                                error=None, review_url=page.url, note='Matching submitted work is under review; verify later, never reupload.')
             if await douyin_scheduled_card(page, tx.receipt):
@@ -99,7 +100,7 @@ async def finish(page, tx, before):
             candidates = await x_new_posts(page, tx.identity, tx.receipt)
         else:
             fresh = [v for k, v in found.items() if k not in before]
-            matches = [v for v in fresh if tx.options['title'] in v.get('text', '')]
+            matches = [v for v in fresh if (douyin_card_has(tx.options['title'], v.get('text', '')) if tx.platform == 'douyin' else tx.options['title'] in v.get('text', ''))]
             candidates = douyin_new_works(tx.platform, tx.receipt, matches)
         if len(candidates) == 1:
             item = candidates[0]
