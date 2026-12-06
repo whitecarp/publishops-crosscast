@@ -18,6 +18,17 @@ Default routes: Bilibili uses bili-cli, and YouTube/Douyin/Instagram/X use a ded
 
 [Features](FEATURES_EN.md) · [Validation](VALIDATION_EN.md) · [Draft testing](DRAFT_TESTING_EN.md)
 
+## 0.17.0: what changes when you upgrade
+
+- **None of these changes has run on a real account yet.** They were tested offline only, against fakes and copies of the platforms' pages.
+- **Douyin's read-back looks further and says why.** After a Douyin upload, finding the work's card and confirming it now hold the title to one words rule, so a card that shows a no-break space in its title is no longer refused. When the work isn't among the first ten cards, the read moves the works list on, up to 60 cards from one load, and opens only a card with the upload's title. Past the first ten, a card counts as new only by its own time, at or after the upload began. A work whose ID is found is confirmed from that same read, without loading the list again. A post that stays `SUBMITTED_UNVERIFIED` says why in `readback_reason`, a fixed code, with the number of cards read in `readback_cards_read`; neither holds the post's words.
+- **X reuses a clip already in Media Studio.** Before uploading, CrossCast looks in Library for a clip named for this file and opens it instead of uploading a second copy; two such clips stop the attempt before anything is uploaded. On an account whose Library is empty, the first upload starts about two minutes later. A clip that can't be opened no longer stops with `processing_timeout`: it stops with one of five `x_media_*` codes, each naming the next safe step, and the receipt keeps the last look. See the [X guide](X_GUIDE_EN.md).
+- **YouTube deletion read-backs tell drafts apart.** When Studio's lists hold unfinished drafts, the deletion receipt's note says whether the lists were read completely, whether drafts alone kept the deletion unconfirmed, and whether the work was listed, listed as a draft or not listed. A deletion is still confirmed only with full proof.
+- **Douyin deletions wait for Douyin's notice.** A deletion waits for Douyin's own deleted notice, reads private cards' own editor IDs during verification, and records why a read-back stays pending.
+- **Clearer preflight refusals.** A YouTube title, description or chapter title with `<` or `>` is refused with the character, where it is and a replacement (`->` becomes `→`), and so is a `vpub edit` correction, before Studio opens. An X post over its limit says by how much and how much to cut. The error codes are unchanged.
+- **New: `vpub ui`.** A read-only local console on 127.0.0.1. See [the local console](#see-it-in-your-browser-the-local-console).
+- **Audit export.** Publications carry `last_look` (X) and `readback.reason` and `readback.cards_read` (Douyin); deletions carry `list_read` (YouTube). See [the schema](AUDIT_SCHEMA.md).
+
 ## 0.16.0: what changes when you upgrade
 
 - **Official API routes are a separate paid add-on, which isn't on sale yet.** This covers X, Instagram and YouTube. Without it, YouTube, Douyin, Instagram and X all use the background browser.

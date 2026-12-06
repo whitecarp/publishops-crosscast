@@ -12,8 +12,8 @@ files are refused. Export destinations must be outside VPUB_HOME.
 | schema, site, times | Literal schema; salted 8-hex site or null; relative/exact |
 | window | Requested ISO boundaries, UTC days; origin only with exact times |
 | builds | Version/Python strings starting with a digit, closed OS/install words, source/commit hex digests |
-| publications | 16-hex salted ref/media_ref; closed platform/route/visibility/state/phase/error words; booleans, nonnegative counts, rounded MiB, readback flags, named differing fields, edit summaries, relative or explicit exact timestamps |
-| deletions | Publication pseudonym, state, attempted boolean, proof booleans, fixed error/fault words, code stamps, times |
+| publications | 16-hex salted ref/media_ref; closed platform/route/visibility/state/phase/error words; booleans, nonnegative counts, rounded MiB, readback flags, named differing fields, edit summaries, relative or explicit exact timestamps; `readback.reason` (a fixed Douyin read-back code, else `other`) and `readback.cards_read` (a count); `last_look` for a stop at X's Media Studio: its error word, counts and yes-or-no answers |
+| deletions | Publication pseudonym, state, attempted boolean, proof booleans, fixed error/fault words, code stamps, times; `list_read` for a YouTube read-back: `list` complete/incomplete, `cause` none/drafts/other/drafts+other, `target` not_listed/listed/listed_as_draft, and per Studio list (upload, short) its fixed counts and reason words |
 | runs | 32-hex command id, closed command/action/flags, build index, optional declared session and purpose, exit and duration, stages, slot spans, concurrency, ended flag and loss fields |
 | events | Closed command_start/end, transition, call, stage, span, fault, observation projections; seq, previous digest, run, time/day, dropped_before |
 | losses | Deduplicated 32-hex loss id, command id or null, relative/exact original time or null, optional reported_at and time_unplaced, closed reason and persistent boolean; no exception text or path |
