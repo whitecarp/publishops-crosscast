@@ -4,7 +4,7 @@
 
 <br>
 
-<a href="https://github.com/whitecarp/publishops-crosscast/releases"><img src="https://img.shields.io/badge/version-0.17.0%20alpha-f59e0b" alt="版本 0.17.0 alpha"></a> <img src="https://img.shields.io/badge/python-3.10%E2%80%933.14-3776ab" alt="Python 3.10–3.14"> <img src="https://img.shields.io/badge/Windows-%E5%B7%B2%E5%AF%A6%E6%B8%AC-555" alt="Windows 已實測"> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-17213a" alt="MIT 授權"></a>
+<a href="https://github.com/whitecarp/publishops-crosscast/releases"><img src="https://img.shields.io/badge/version-0.17.1%20alpha-f59e0b" alt="版本 0.17.1 alpha"></a> <img src="https://img.shields.io/badge/python-3.10%E2%80%933.14-3776ab" alt="Python 3.10–3.14"> <img src="https://img.shields.io/badge/Windows-%E5%B7%B2%E5%AF%A6%E6%B8%AC-555" alt="Windows 已實測"> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-17213a" alt="MIT 授權"></a>
 
 [简体中文](README.md) | **繁體中文** | [English](README_EN.md)
 
@@ -15,6 +15,12 @@
 做完一支影片，還要給每個平台寫標題、改封面、一個個上傳。**CrossCast 讓你的 AI 助手替你做完這些**：你說一句，它為 B站、YouTube、抖音、Instagram 和 X 各寫一版文案、調整好封面，再由你電腦上的 vpub 逐一到各平台提交。發完之後，改稿、回留言、看數據也能交給它。
 
 > 🎬 五個平台 · 🤖 Codex、Claude Code 都能用 · 🔑 不用另外設定 API Key · 🛡️ 預設帶護欄 · 🆓 開源核心免費
+
+<p align="center">
+  <img src="assets/console-dashboard-zh.png" alt="CrossCast vpub ui 本機控制台概覽介面截圖（展示示範資料，非真實發布資料）" width="100%">
+  <br>
+  <sub><code>vpub ui</code> 本機唯讀控制台實際介面截圖（示範資料，支援淺／深色切換與中英雙語）。</sub>
+</p>
 
 ## 🧾 一句話之後，這四件事有人管
 
@@ -30,7 +36,7 @@
 ### 回執核驗
 每一步都留下回執。只有在平台頁面或 API 上讀回到作品，才標為「已核驗」；排隊、登入連結和本機回執都不算發布成功。`vpub verify KEY` 到平台上核對作品，不會上傳。
 
-> **目前是 0.17.0 alpha。** 五個平台都有真實公開發布記錄，但有些功能還沒在真實帳號上試過；登入會過期，平台也可能臨時要求驗證，長時間無人值守還沒驗收。各版本、各功能試到哪一步見[使用說明](docs/GUIDE_ZH_TW.md#-能做什麼試到哪一步)和[驗證記錄](docs/VALIDATION.md)。
+> **目前是 0.17.1 alpha。** 五個平台都有真實公開發布記錄，但有些功能還沒在真實帳號上試過；登入會過期，平台也可能臨時要求驗證，長時間無人值守還沒驗收。各版本、各功能試到哪一步見[使用說明](docs/GUIDE_ZH_TW.md#-能做什麼試到哪一步)和[驗證記錄](docs/VALIDATION.md)。
 
 ## 開始之前
 
@@ -109,7 +115,11 @@ vpub auth login douyin   # 每個平台登入一次
 看作品列表、播放和互動，也能一次看多個平台的新留言和數據變化。還能告訴你哪些事沒做完、下一步做什麼。
 
 ### 🖥️ 本機控制台
-`vpub ui` 在瀏覽器裡開啟一個唯讀的本機控制台，只監聽 127.0.0.1：各平台在本機留下的登入記錄、每支影片在各平台的回執狀態和下一步指令、邊寫邊查的預檢，以及本機設定。它不連線到任何平台，也不替你執行指令；要發布或重試，仍在命令列裡執行它給出的指令。
+`vpub ui` 在瀏覽器裡開啟一個唯讀的本機控制台，只監聽 127.0.0.1：各平台在本機留下的登入記錄、每支影片在各平台的回執狀態和下一步指令、邊寫邊查的預檢，以及本機設定；支援淺／深色主題切換、中英雙語和鍵盤快速鍵（`1–4` / `R`）。它不連線到任何平台，也不替你執行指令；要發布或重試，仍在命令列裡執行它給出的指令。
+
+<p align="center">
+  <img src="assets/console-queue-zh.png" alt="CrossCast vpub ui 發布佇列與狀態回執介面截圖（展示示範資料）" width="100%">
+</p>
 
 ### 🎛️ B站互動組件
 給自己的 B站影片加關聯影片、關注按鈕、投票和評分。
@@ -208,7 +218,7 @@ Pro 還沒開賣，這裡也沒有購買連結；新版本見[版本發布](http
 <details>
 <summary>現在能放心用於正式發布嗎？</summary>
 
-目前是 0.17.0 alpha，還在測試階段。登入會過期，平台也可能臨時要求驗證，長時間無人值守還沒驗收。第一次用時，可以讓 AI 助手先預演一遍，看過方案再正式發布。
+目前是 0.17.1 alpha，還在測試階段。登入會過期，平台也可能臨時要求驗證，長時間無人值守還沒驗收。第一次用時，可以讓 AI 助手先預演一遍，看過方案再正式發布。
 
 </details>
 

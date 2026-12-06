@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-Hans">
+<html lang="zh-Hans" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="dark light">
 <meta name="referrer" content="no-referrer">
 <meta name="csrf-token" content="{{CSRF_TOKEN}}">
 <title>CrossCast 控制台</title>
@@ -16,34 +16,41 @@
 <div class="shell">
   <aside class="rail">
     <div class="brand">
-      <img src="/icon.svg" alt="" width="30" height="30">
+      <img src="/icon.svg" alt="" width="32" height="32">
       <div><strong>CrossCast</strong><span data-i18n="brand_sub">本机控制台</span></div>
     </div>
     <nav class="tabs" aria-label="视图" data-i18n-aria="nav_label">
       <a href="#/dashboard" data-view="dashboard">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h10"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>
         <span data-i18n="view_dashboard">概览</span>
       </a>
       <a href="#/queue" data-view="queue">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h10"/><circle cx="18.5" cy="17.5" r="2"/></svg>
         <span data-i18n="view_queue">发布队列</span>
       </a>
       <a href="#/composer" data-view="composer">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h8.5"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
         <span data-i18n="view_composer">预检</span>
       </a>
       <a href="#/settings" data-view="settings">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
         <span data-i18n="view_settings">设置</span>
       </a>
     </nav>
-    <p class="rail-note" data-i18n="rail_note">只读本机记录。不连接任何平台，也不运行任何命令。</p>
+    <div class="rail-footer">
+      <p class="rail-note" data-i18n="rail_note">只读本机记录。不连接任何平台，也不运行任何命令。</p>
+      <p class="rail-kbd" data-i18n="kbd_hint">快捷键 1–4 切换视图 · R 刷新</p>
+    </div>
   </aside>
   <div class="page">
     <header class="topbar">
       <img class="topbar-mark" src="/icon.svg" alt="" width="26" height="26">
       <h1 id="view-title" tabindex="-1">概览</h1>
       <span class="mode" data-i18n="read_only">只读</span>
+      <button type="button" class="quiet icon-btn" id="theme" aria-label="切换为浅色主题">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/></svg>
+      </button>
       <button type="button" class="quiet" id="refresh" data-i18n="refresh">刷新</button>
       <button type="button" class="quiet" id="lang" lang="en" aria-label="Switch to English">EN</button>
     </header>

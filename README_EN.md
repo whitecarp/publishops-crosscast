@@ -4,7 +4,7 @@
 
 <br>
 
-<a href="https://github.com/whitecarp/publishops-crosscast/releases"><img src="https://img.shields.io/badge/version-0.17.0%20alpha-f59e0b" alt="Version 0.17.0 alpha"></a> <img src="https://img.shields.io/badge/python-3.10%E2%80%933.14-3776ab" alt="Python 3.10–3.14"> <img src="https://img.shields.io/badge/Windows-tested-555" alt="Windows tested"> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-17213a" alt="MIT License"></a>
+<a href="https://github.com/whitecarp/publishops-crosscast/releases"><img src="https://img.shields.io/badge/version-0.17.1%20alpha-f59e0b" alt="Version 0.17.1 alpha"></a> <img src="https://img.shields.io/badge/python-3.10%E2%80%933.14-3776ab" alt="Python 3.10–3.14"> <img src="https://img.shields.io/badge/Windows-tested-555" alt="Windows tested"> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-17213a" alt="MIT License"></a>
 
 [简体中文](README.md) | [繁體中文](README_ZH_TW.md) | **English**
 
@@ -15,6 +15,12 @@
 You finish a video, and then you still have to write titles for every platform, refit the cover and upload it five times. **CrossCast lets your AI assistant do all of that.** Say one sentence, and it writes copy for each of Bilibili, YouTube, Douyin, Instagram and X and fits the covers; then vpub on your computer submits to each platform in turn. After that, edits, comment replies and stats can go through it too.
 
 > 🎬 Five platforms · 🤖 Works with Codex and Claude Code · 🔑 No extra API key · 🛡️ Safety rails on · 🆓 Free, open-source core
+
+<p align="center">
+  <img src="assets/console-dashboard-en.png" alt="Screenshot of the CrossCast vpub ui local console overview showing sample records and platform statuses" width="100%">
+  <br>
+  <sub><code>vpub ui</code> local read-only console (sample data shown; supports light/dark themes and Chinese/English switching).</sub>
+</p>
 
 ## 🧾 Four things it takes care of after that one message
 
@@ -30,7 +36,7 @@ If an upload is interrupted, `vpub resume KEY` picks up the original task and fi
 ### Verified receipts
 Every step leaves a receipt. A work is marked Verified only once it's read back from the platform's page or API; a queue, a sign-in link or a local receipt never counts as published. `vpub verify KEY` checks the work on its platform and never uploads.
 
-> **This is 0.17.0 alpha.** All five platforms have real public posts on record, but some features haven't been tried on a real account; sign-ins expire, platforms may ask for verification at any time, and long unattended runs have not been validated. How far each version and feature has been tried is in the [guide](docs/GUIDE_EN.md#-what-it-does-and-how-far-each-part-has-been-tried) and the [validation record](docs/VALIDATION_EN.md).
+> **This is 0.17.1 alpha.** All five platforms have real public posts on record, but some features haven't been tried on a real account; sign-ins expire, platforms may ask for verification at any time, and long unattended runs have not been validated. How far each version and feature has been tried is in the [guide](docs/GUIDE_EN.md#-what-it-does-and-how-far-each-part-has-been-tried) and the [validation record](docs/VALIDATION_EN.md).
 
 ## Before you start
 
@@ -109,7 +115,11 @@ Read comments and reply only in the commenter's language, see @ mentions, send s
 See your works, views and engagement, and check several platforms at once for new comments and changes in stats. It can also tell you what's unfinished and what to do next.
 
 ### 🖥️ Local console
-`vpub ui` opens a read-only console in your browser that listens on 127.0.0.1 only: the sign-in records each platform left on this computer, each video's receipt state on every platform with the next command to run, a preflight check as you write, and local settings. It never contacts a platform and never runs a command for you; to publish or retry, run the command it shows in your terminal.
+`vpub ui` opens a read-only console in your browser that listens on 127.0.0.1 only: the sign-in records each platform left on this computer, each video's receipt state on every platform with the next command to run, a preflight check as you write, and local settings — with dark/light theme switching, bilingual Chinese/English UI, and keyboard shortcuts (`1–4`, `R`). It never contacts a platform and never runs a command for you; to publish or retry, run the command it shows in your terminal.
+
+<p align="center">
+  <img src="assets/console-queue-en.png" alt="Screenshot of the CrossCast vpub ui release queue showing per-platform states and sample receipts" width="100%">
+</p>
 
 ### 🎛️ Bilibili widgets
 Add related-video cards, follow buttons, polls and ratings to your own Bilibili videos.
@@ -208,7 +218,7 @@ Automation always carries risk. CrossCast limits its use by default and stops on
 <details>
 <summary>Is it ready for real releases?</summary>
 
-This is 0.17.0 alpha, still in testing. Sign-ins expire, platforms may ask for verification at any time, and long unattended runs have not been validated. The first time, you can have your assistant rehearse first and check the plan before posting.
+This is 0.17.1 alpha, still in testing. Sign-ins expire, platforms may ask for verification at any time, and long unattended runs have not been validated. The first time, you can have your assistant rehearse first and check the plan before posting.
 
 </details>
 

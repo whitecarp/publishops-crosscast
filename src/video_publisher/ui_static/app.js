@@ -21,8 +21,15 @@
       view_composer: '预检',
       view_settings: '设置',
       rail_note: '只读本机记录。不连接任何平台，也不运行任何命令。',
+      kbd_hint: '快捷键 1–4 切换视图 · R 刷新',
       read_only: '只读',
       refresh: '刷新',
+      theme_to_light: '切换为浅色主题',
+      theme_to_dark: '切换为深色主题',
+      kpi_total: '总记录',
+      kpi_verified: '已核实',
+      kpi_attention: '待处理',
+      kpi_signed_in: '本机登录痕迹',
       lang_button: 'EN',
       lang_button_label: 'Switch to English',
       title_suffix: 'CrossCast 控制台',
@@ -282,8 +289,15 @@
       view_composer: 'Preflight',
       view_settings: 'Settings',
       rail_note: 'Reads local records only. It contacts no platform and runs no command.',
+      kbd_hint: 'Press 1–4 to switch views · R to refresh',
       read_only: 'Read-only',
       refresh: 'Refresh',
+      theme_to_light: 'Switch to light theme',
+      theme_to_dark: 'Switch to dark theme',
+      kpi_total: 'Total records',
+      kpi_verified: 'Verified',
+      kpi_attention: 'Needs you',
+      kpi_signed_in: 'Local sign-in',
       lang_button: '中文',
       lang_button_label: '切换到中文',
       title_suffix: 'CrossCast console',
@@ -541,6 +555,7 @@
     set(name, value) { try { window.localStorage.setItem(name, value); } catch (error) { /* Private windows can refuse storage. */ } }
   };
   let lang = store.get('crosscast.lang') === 'en' ? 'en' : 'zh';
+  let theme = store.get('crosscast.theme') === 'light' ? 'light' : 'dark';
 
   function t(key, values) {
     let text = STRINGS[lang][key];
@@ -582,8 +597,50 @@
     return icon;
   }
 
+  const PLATFORM_ICONS = {
+    bilibili: [
+      { tag: 'rect', x: '3.5', y: '6.5', width: '17', height: '12.5', rx: '3' },
+      { tag: 'path', d: 'M8.5 3.5l2 3M15.5 3.5l-2 3M9 12.2v1.8M15 12.2v1.8' }
+    ],
+    youtube: [
+      { tag: 'rect', x: '2.8', y: '5.5', width: '18.4', height: '13', rx: '3.5' },
+      { tag: 'path', d: 'M10.2 9.4l5.1 2.6-5.1 2.6z', fill: 'currentColor', stroke: 'none' }
+    ],
+    douyin: [
+      { tag: 'path', d: 'M14 4.5v9.8a3.6 3.6 0 1 1-2.6-3.45M14 4.5c.9 2.2 2.7 3.6 5 3.8' }
+    ],
+    instagram: [
+      { tag: 'rect', x: '4', y: '4', width: '16', height: '16', rx: '4.5' },
+      { tag: 'circle', cx: '12', cy: '12', r: '3.6' },
+      { tag: 'circle', cx: '16.6', cy: '7.4', r: '1', fill: 'currentColor', stroke: 'none' }
+    ],
+    x: [
+      { tag: 'path', d: 'M5 4.5l14 15M19 4.5l-14 15' }
+    ]
+  };
+  function platformSvg(platform) {
+    const shapes = PLATFORM_ICONS[platform];
+    if (!shapes) return null;
+    const ns = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(ns, 'svg');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.setAttribute('fill', 'none');
+    icon.setAttribute('stroke', 'currentColor');
+    icon.setAttribute('stroke-width', '1.9');
+    icon.setAttribute('stroke-linecap', 'round');
+    icon.setAttribute('stroke-linejoin', 'round');
+    shapes.forEach((spec) => {
+      const node = document.createElementNS(ns, spec.tag);
+      Object.entries(spec).forEach(([k, v]) => { if (k !== 'tag') node.setAttribute(k, v); });
+      icon.append(node);
+    });
+    return icon;
+  }
   function platformName(platform) { return t('p_' + platform); }
-  function badge(platform) { return h('span', { class: 'mono-badge', 'aria-hidden': 'true' }, MONO[platform] || '?'); }
+  function badge(platform) {
+    return h('span', { class: 'mono-badge plat-' + platform, 'aria-hidden': 'true' }, platformSvg(platform) || MONO[platform] || '?');
+  }
   function when(value) {
     if (!value) return t('time_unknown');
     const moment = new Date(value);
@@ -680,6 +737,16 @@
     }
   }
 
+  function applyTheme() {
+    document.documentElement.setAttribute('data-theme', theme);
+    const button = document.getElementById('theme');
+    if (button) {
+      const label = theme === 'dark' ? t('theme_to_light') : t('theme_to_dark');
+      button.setAttribute('aria-label', label);
+      button.setAttribute('title', label);
+    }
+  }
+
   function translateStatic() {
     document.documentElement.lang = lang === 'zh' ? 'zh-Hans' : 'en';
     document.querySelectorAll('[data-i18n]').forEach((element) => { element.textContent = t(element.getAttribute('data-i18n')); });
@@ -688,6 +755,7 @@
     toggle.textContent = t('lang_button');
     toggle.setAttribute('aria-label', t('lang_button_label'));
     toggle.setAttribute('lang', lang === 'zh' ? 'en' : 'zh-Hans');
+    applyTheme();
   }
 
   function route(focus) {
@@ -739,6 +807,12 @@
     return h('div', { class: 'tally', role: 'table', 'aria-label': t('sec_stats') }, cells);
   }
 
+  function kpiCard(label, value, tone) {
+    return h('div', { class: 'kpi-card' + (tone ? ' ' + tone : '') },
+      h('span', { class: 'kpi-label' }, label),
+      h('span', { class: 'kpi-val' }, String(value)));
+  }
+
   function renderDashboard(data) {
     const stats = data.statistics;
     const children = [];
@@ -746,7 +820,7 @@
     if (!stats.total) headline = t('headline_empty');
     else if (stats.attention) headline = plural('headline_attention', stats.attention);
     else headline = t('headline_clear');
-    children.push(h('h2', { class: 'headline' }, headline));
+    const heroParts = [h('h2', { class: 'headline' }, headline)];
     if (stats.total) {
       const lede = [t('lede_counts', { total: stats.total, verified: stats.all_time.verified, drafts: stats.all_time.draft })];
       const recent = CATEGORIES.reduce((sum, name) => sum + stats.last_30_days[name], 0);
@@ -756,8 +830,15 @@
           ? t('lede_last', { platform: platformName(stats.last_verified.platform), title: stats.last_verified.title, when: when(stats.last_verified.at) })
           : t('lede_last_untitled', { platform: platformName(stats.last_verified.platform), when: when(stats.last_verified.at) }));
       }
-      children.push(h('p', { class: 'lede' }, lede.join(lang === 'zh' ? '' : ' ')));
+      heroParts.push(h('p', { class: 'lede' }, lede.join(lang === 'zh' ? '' : ' ')));
     }
+    const signedCount = (data.platforms || []).filter((item) => item.sign_in && item.sign_in.evidence && item.sign_in.evidence !== 'none').length;
+    heroParts.push(h('div', { class: 'kpi-grid' },
+      kpiCard(t('kpi_total'), stats.total, stats.total ? '' : 'kpi-zero'),
+      kpiCard(t('kpi_verified'), stats.all_time.verified, stats.all_time.verified ? 'kpi-ok' : 'kpi-zero'),
+      kpiCard(t('kpi_attention'), stats.attention, stats.attention ? 'kpi-warn' : 'kpi-zero'),
+      kpiCard(t('kpi_signed_in'), signedCount + ' / ' + (data.platforms || []).length, signedCount ? 'kpi-accent' : 'kpi-zero')));
+    children.push(h('div', { class: 'hero-panel' }, heroParts));
     if (data.stop && data.stop.active) {
       children.push(h('div', { class: 'banner', role: 'status' },
         h('p', null, h('strong', null, t('stop_title')), ' ', data.stop.reason ? t('stop_reason', { reason: data.stop.reason }) : ''),
@@ -992,7 +1073,8 @@
     const ratio = item.limit ? Math.min(1, item.count / item.limit) : 0;
     const fill = h('i');
     fill.style.setProperty('--fill', String(ratio));
-    return h('div', { class: 'meter' + (item.ok ? '' : ' bad'), 'data-check': item.id },
+    const cls = !item.ok ? ' bad' : (ratio >= 0.85 ? ' warn' : '');
+    return h('div', { class: 'meter' + cls, 'data-check': item.id },
       h('span', { class: 'label' }, t('c_' + item.id)),
       h('span', { class: 'count' }, item.count + ' / ' + item.limit + (item.id === 'tags_count' ? ' (1–10)' : '')),
       h('span', { class: 'bar', 'aria-hidden': 'true' }, fill));
@@ -1117,6 +1199,11 @@
 
   const RENDER = { dashboard: renderDashboard, queue: renderQueue, composer: renderComposer, settings: renderSettings };
 
+  document.getElementById('theme').addEventListener('click', () => {
+    theme = theme === 'dark' ? 'light' : 'dark';
+    store.set('crosscast.theme', theme);
+    applyTheme();
+  });
   document.getElementById('lang').addEventListener('click', () => {
     lang = lang === 'zh' ? 'en' : 'zh';
     store.set('crosscast.lang', lang);
@@ -1129,6 +1216,17 @@
   document.getElementById('refresh').addEventListener('click', () => {
     if (active === 'composer') { schedule(0); return; }
     load(active, true);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey || dialog.open) return;
+    const tag = event.target && event.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (event.target && event.target.isContentEditable)) return;
+    if (event.key >= '1' && event.key <= '4') {
+      const targetView = VIEWS[Number(event.key) - 1];
+      if (targetView && targetView !== active) window.location.hash = '#/' + targetView;
+    } else if (event.key === 'r' || event.key === 'R') {
+      document.getElementById('refresh').click();
+    }
   });
   document.querySelector('.skip').addEventListener('click', (event) => {
     event.preventDefault();

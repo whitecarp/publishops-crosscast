@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PublishOps CrossCast｜一句话，发往你选的所有平台</title>
-  <meta name="description" content="PublishOps CrossCast（vpub）：对你正在用的 AI 助手说一句话，发到 B站、YouTube、抖音、Instagram 和 X。同一个文件不重复发，中断了能接着原来的任务走，在平台上读回到作品才算发布。MIT 开源核心，0.17.0 alpha。">
+  <meta name="description" content="PublishOps CrossCast（vpub）：对你正在用的 AI 助手说一句话，发到 B站、YouTube、抖音、Instagram 和 X。同一个文件不重复发，中断了能接着原来的任务走，在平台上读回到作品才算发布。MIT 开源核心，0.17.1 alpha。">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#0e1730" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#070c18" media="(prefers-color-scheme: dark)">
@@ -15,7 +15,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="PublishOps CrossCast">
   <meta property="og:title" content="PublishOps CrossCast｜一句话，发往你选的所有平台">
-  <meta property="og:description" content="一句话发到五个平台：同一个文件不重复发，中断了能接着走，在平台上读回到作品才算发布。MIT 开源核心，0.17.0 alpha。">
+  <meta property="og:description" content="一句话发到五个平台：同一个文件不重复发，中断了能接着走，在平台上读回到作品才算发布。MIT 开源核心，0.17.1 alpha。">
   <meta property="og:url" content="https://whitecarp.github.io/publishops-crosscast/">
   <meta property="og:image" content="https://whitecarp.github.io/publishops-crosscast/og.png">
   <meta property="og:image:width" content="1200">
@@ -103,7 +103,7 @@
           <a class="btn btn-primary" href="#start" data-i18n="ctaStart">三步上手</a>
           <a class="btn btn-ghost" href="https://github.com/whitecarp/publishops-crosscast#readme" rel="noopener" data-doc data-i18n="ctaDocs">阅读文档</a>
         </div>
-        <p class="alpha-note" data-i18n-html="alphaNote"><strong>0.17.0 alpha</strong>：五个平台都有真实公开发布记录，各版本、各功能试到哪一步写在<a href="https://github.com/whitecarp/publishops-crosscast/blob/main/docs/VALIDATION.md" rel="noopener">验证记录</a>里。登录会过期，平台也可能临时要求验证，长时间无人值守还没验收。</p>
+        <p class="alpha-note" data-i18n-html="alphaNote"><strong>0.17.1 alpha</strong>：五个平台都有真实公开发布记录，各版本、各功能试到哪一步写在<a href="https://github.com/whitecarp/publishops-crosscast/blob/main/docs/VALIDATION.md" rel="noopener">验证记录</a>里。登录会过期，平台也可能临时要求验证，长时间无人值守还没验收。</p>
       </div>
 
       <figure class="board" aria-labelledby="boardTitle">
@@ -252,27 +252,8 @@
         <div class="console-bar" aria-hidden="true">
           <span class="console-addr">127.0.0.1</span>
         </div>
-        <div class="console-tabs" aria-hidden="true">
-          <span data-i18n="cnTab1">概览</span>
-          <span class="is-on" data-i18n="cnTab2">发布队列</span>
-          <span data-i18n="cnTab3">预检</span>
-          <span data-i18n="cnTab4">设置</span>
-        </div>
-        <ul class="queue">
-          <li class="queue-row">
-            <span class="queue-what">final.mp4<span class="queue-to"><i class="dot dot-yt" aria-hidden="true"></i>YouTube</span></span>
-            <span class="queue-state"><code>SUBMISSION_VERIFIED</code><span class="lamp lamp-ok" data-i18n="stOk">已核验</span></span>
-          </li>
-          <li class="queue-row">
-            <span class="queue-what">final.mp4<span class="queue-to"><i class="dot dot-dy" aria-hidden="true"></i><span data-i18n="pDy">抖音</span></span></span>
-            <span class="queue-state"><code>SUBMITTED_UNVERIFIED</code><span class="lamp lamp-sent" data-i18n="stSent">已提交，待核验</span></span>
-          </li>
-          <li class="queue-row">
-            <span class="queue-what">final.mp4<span class="queue-to"><i class="dot dot-ig" aria-hidden="true"></i>Instagram</span></span>
-            <span class="queue-state"><code>PREPARATION_INCOMPLETE</code><span class="lamp lamp-prep" data-i18n="stPrep">准备未完成</span></span>
-          </li>
-        </ul>
-        <figcaption class="console-foot" id="cnCap" data-i18n="cnFoot">示意图，不是真实界面截图或发布记录。</figcaption>
+        <img id="consoleShot" class="console-shot" src="console-zh.png" alt="" width="1280" height="800" loading="lazy">
+        <figcaption class="console-foot" id="cnCap" data-i18n="cnFoot">vpub ui 实际界面截图（展示演示记录，非真实发布数据）；支持浅/深色切换。</figcaption>
       </figure>
     </div>
   </section>
@@ -599,7 +580,7 @@ vpub verify RECEIPT_KEY</code></pre>
         <details><summary data-i18n="q6">会不会发到我没选的平台？</summary><p data-i18n="a6">不会因为某个平台已登录就把它加进来。平台、账号和公开范围由你选定；内容、账号、平台、受众或任务范围有变化时，会重新请你确认。</p></details>
         <details><summary data-i18n="q7">要花钱吗？</summary><p data-i18n-html="a7">CrossCast 的开源核心免费（MIT），发布和日常运营都在里面。Pro 附加组件目前还没有开售，清单见上面的<a href="#plans">开源与 Pro</a>，清单以外的功能都不需要它。你的 AI 助手订阅和 X 的订阅（发布要用 Media Studio）可能另有费用或限制，本项目不承诺免费或无限使用。</p></details>
         <details><summary data-i18n="q8">支持评论、私信和数据吗？TikTok 呢？</summary><p data-i18n-html="a8">支持读评论并回复、点赞和收藏、查看 @ 提醒，在抖音、Instagram、X 上读发私信（B&#8288;站还没实测），查看作品数据和巡检摘要；完整运营报告属于 Pro 附加组件。各平台能做的不一样，见上面的<a href="#can">能力表</a>。每次只处理你授权的那一条，不会批量发送。TikTok 目前暂停支持。</p></details>
-        <details><summary data-i18n="q9">现在能放心用于正式发布吗？</summary><p data-i18n-html="a9">当前是 0.17.0 alpha，还在测试阶段。五个平台都有真实公开发布记录，但登录会过期，平台也可能临时要求验证，长时间无人值守还没验收。第一次用时，可以先用预演（<code>--dry-run</code>）看一遍方案，再正式发布。</p></details>
+        <details><summary data-i18n="q9">现在能放心用于正式发布吗？</summary><p data-i18n-html="a9">当前是 0.17.1 alpha，还在测试阶段。五个平台都有真实公开发布记录，但登录会过期，平台也可能临时要求验证，长时间无人值守还没验收。第一次用时，可以先用预演（<code>--dry-run</code>）看一遍方案，再正式发布。</p></details>
       </div>
     </div>
   </section>
@@ -622,7 +603,7 @@ vpub verify RECEIPT_KEY</code></pre>
   <div class="wrap footer-in">
     <div>
       <p data-i18n="footIndie">PublishOps CrossCast 是独立整合工具，并非任何视频平台的官方产品。</p>
-      <p data-i18n="footMeta">MIT 许可，当前版本 0.17.0 alpha。</p>
+      <p data-i18n="footMeta">MIT 许可，当前版本 0.17.1 alpha。</p>
     </div>
     <nav class="footer-nav" aria-label="页脚链接" data-i18n-aria="footNav">
       <a href="https://github.com/whitecarp/publishops-crosscast" rel="noopener">GitHub</a>

@@ -604,6 +604,7 @@ html:lang(en) .section-sub { line-height: 1.6; }
 .queue-to { display: inline-flex; align-items: center; gap: 7px; color: var(--ink-2); font-weight: 600; }
 .queue-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 10px; }
 .queue-state code { padding: 0; background: none; color: var(--ink-3); font-size: 0.75rem; }
+.console-shot { display: block; width: 100%; height: auto; background: #08090a; }
 .console-foot { padding: 10px 16px; border-top: 1px solid var(--line); background: var(--surface-2); color: var(--ink-3); font-size: 0.8125rem; }
 
 /* Capability matrix. */

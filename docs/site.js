@@ -31,7 +31,7 @@
     installPrompt: "幫我從 https://github.com/\u200Bwhitecarp/\u200Bpublishops-crosscast 安裝 PublishOps CrossCast，執行 vpub doctor 並讀取它給出的 skill 檔案。然後把 final.mp4 公開發布到[我選的平台]，封面用 cover.jpg，標題和簡介依平台來寫，每個平台首次發布都先給我看目前方案並等我明確同意；確認碼不代表同意。這支影片是中文的，（有/沒有）用 AI 製作，講的是：（用一句話說說）",
     promptHint: "把檔名和內容換成你的；平台和公開範圍可以依需要修改。",
     ctaStart: "三步上手", ctaDocs: "閱讀文件",
-    alphaNote: "<strong>0.17.0 alpha</strong>：五個平台都有真實公開發布記錄，各版本、各功能試到哪一步寫在<a href=\"" + REPO + "/blob/main/docs/VALIDATION.md\" rel=\"noopener\">驗證記錄</a>裡。登入會過期，平台也可能臨時要求驗證，長時間無人值守還沒驗收。",
+    alphaNote: "<strong>0.17.1 alpha</strong>：五個平台都有真實公開發布記錄，各版本、各功能試到哪一步寫在<a href=\"" + REPO + "/blob/main/docs/VALIDATION.md\" rel=\"noopener\">驗證記錄</a>裡。登入會過期，平台也可能臨時要求驗證，長時間無人值守還沒驗收。",
     bdTitle: "一支影片，五個去向", bdTag: "示意", bdSay: "你說",
     bdQuote: "把 final.mp4 公開發到這五個平台，標題口語一點。",
     srCover: "封面：", srCopy: "文案語言：", srState: "狀態：",
@@ -78,7 +78,7 @@
     cnL3: "<strong>預檢</strong>：邊寫標題、簡介和標籤，邊對照各平台的限制檢查",
     cnL4: "<strong>設定</strong>：預留了 Pro 授權的位置",
     cnTab1: "概覽", cnTab2: "發布佇列", cnTab3: "預檢", cnTab4: "設定",
-    cnFoot: "示意圖，不是實際介面截圖或發布記錄。",
+    cnFoot: "vpub ui 實際介面截圖（展示示範資料，非真實發布資料）；支援淺／深色切換。",
     canTitle: "能做什麼、試到哪一步，都寫在這裡",
     canSub: "這張表只算免費版。真實記錄大多來自作者自己的帳號，也有一些來自一位測試者的帳號；有些記錄來自更早的版本。這些都不代表在你的帳號、地區和平台狀態下一定成功。",
     evOk: "在真實帳號上跑通過",
@@ -227,15 +227,15 @@
     q6: "會不會發到我沒選的平台？", a6: "不會因為某個平台已登入就把它加進來。平台、帳號和公開範圍由你選定；內容、帳號、平台、受眾或任務範圍有變化時，會重新請你確認。",
     q7: "要花錢嗎？", a7: "CrossCast 的開源核心免費（MIT），發布和日常營運都在裡面。Pro 附加元件目前還沒有開賣，清單見上面的<a href=\"#plans\">開源與 Pro</a>，清單以外的功能都不需要它。你的 AI 助手訂閱和 X 的訂閱（發布要用 Media Studio）可能另有費用或限制，本專案不承諾免費或無限使用。",
     q8: "支援留言、私訊和數據嗎？TikTok 呢？", a8: "支援讀留言並回覆、按讚和收藏、查看 @ 提及，在抖音、Instagram、X 上讀發私訊（B\u2060站還沒實測），查看作品數據和巡檢摘要；完整營運報告屬於 Pro 附加元件。各平台能做的不一樣，見上面的<a href=\"#can\">能力表</a>。每次只處理你授權的那一則，不會批次傳送。TikTok 目前暫停支援。",
-    q9: "現在能放心用於正式發布嗎？", a9: "目前是 0.17.0 alpha，還在測試階段。五個平台都有真實公開發布記錄，但登入會過期，平台也可能臨時要求驗證，長時間無人值守還沒驗收。第一次用時，可以先用預演（<code>--dry-run</code>）看一遍方案，再正式發布。",
+    q9: "現在能放心用於正式發布嗎？", a9: "目前是 0.17.1 alpha，還在測試階段。五個平台都有真實公開發布記錄，但登入會過期，平台也可能臨時要求驗證，長時間無人值守還沒驗收。第一次用時，可以先用預演（<code>--dry-run</code>）看一遍方案，再正式發布。",
     endTitle: "核心開源免費，歡迎一起完善",
     endSub: "MIT 授權。遇到問題或想支援新平台，歡迎到 GitHub 提 Issue；提交前請先移除帳號和私密資訊。",
     ctaGh: "在 GitHub 查看", ctaIssue: "回報問題",
     footIndie: "PublishOps CrossCast 是獨立整合工具，並非任何影片平台的官方產品。",
-    footMeta: "MIT 授權，目前版本 0.17.0 alpha。",
+    footMeta: "MIT 授權，目前版本 0.17.1 alpha。",
     footNav: "頁尾連結", footDocs: "文件", footReleases: "版本記錄", footTop: "回到頂部",
     _title: "PublishOps CrossCast｜一句話，發往你選的所有平台",
-    _desc: "PublishOps CrossCast（vpub）：對你正在用的 AI 助手說一句話，發到 B站、YouTube、抖音、Instagram 和 X。同一個檔案不重複發，中斷了能接著原來的任務走，在平台上讀回到作品才算發布。MIT 開源核心，0.17.0 alpha。",
+    _desc: "PublishOps CrossCast（vpub）：對你正在用的 AI 助手說一句話，發到 B站、YouTube、抖音、Instagram 和 X。同一個檔案不重複發，中斷了能接著原來的任務走，在平台上讀回到作品才算發布。MIT 開源核心，0.17.1 alpha。",
     _proOpen: "了解 Pro 附加元件",
     _copied: "已複製", _copyFail: "複製失敗。文字已選取，請按 Ctrl+C（Mac 上按 ⌘C）手動複製。", _copyErr: "複製失敗"
   };
@@ -251,7 +251,7 @@
     installPrompt: "Install PublishOps CrossCast from https://github.com/\u200Bwhitecarp/\u200Bpublishops-crosscast, run vpub doctor and read the skill file it names. Then publish final.mp4 publicly to [my chosen platforms], with cover.jpg and copy written for each platform. Before the first publication on each platform, show me the exact current plan and wait for my yes; a confirmation code is not consent. The video is in English, (was / was not) made with AI, and is about: (one sentence)",
     promptHint: "Use your own file names and description, and change the platforms or visibility as you like.",
     ctaStart: "Get started in 3 steps", ctaDocs: "Read the docs",
-    alphaNote: "<strong>0.17.0 alpha</strong>: all five platforms have real public posts on record, and how far each version and feature has been tried is in the <a href=\"" + REPO + "/blob/main/docs/VALIDATION_EN.md\" rel=\"noopener\">validation record</a>. Sign-ins expire, platforms may ask for verification at any time, and long unattended runs have not been validated.",
+    alphaNote: "<strong>0.17.1 alpha</strong>: all five platforms have real public posts on record, and how far each version and feature has been tried is in the <a href=\"" + REPO + "/blob/main/docs/VALIDATION_EN.md\" rel=\"noopener\">validation record</a>. Sign-ins expire, platforms may ask for verification at any time, and long unattended runs have not been validated.",
     bdTitle: "One video, five destinations", bdTag: "Illustration", bdSay: "You say",
     bdQuote: "Publish final.mp4 publicly to all five platforms, and keep the titles casual.",
     srCover: "Cover: ", srCopy: "Copy language: ", srState: "Status: ",
@@ -298,7 +298,7 @@
     cnL3: "<strong>Preflight</strong>: check a title, description and tags against each platform's limits as you write them",
     cnL4: "<strong>Settings</strong>: with a place kept for a Pro licence",
     cnTab1: "Dashboard", cnTab2: "Release queue", cnTab3: "Preflight", cnTab4: "Settings",
-    cnFoot: "An illustration, not a screenshot of the real interface or a publication record.",
+    cnFoot: "Screenshot of the real vpub ui console (sample records shown, not a real publication ledger); supports light and dark themes.",
     canTitle: "What it does, and how far each part has been tried",
     canSub: "This table covers the free version only. Most real-account records come from the author's own accounts and some from a tester's, and some come from earlier versions. None of them mean it will work the same for your account, region and platform status.",
     evOk: "Has run on a real account",
@@ -447,15 +447,15 @@
     q6: "Could it post to a platform I didn't pick?", a6: "It will not add a platform just because you are signed in to it. You choose platforms, accounts and visibility; if the content, account, platform, audience or scope changes, it asks you again.",
     q7: "Does it cost anything?", a7: "The CrossCast core is free and open source (MIT), and publishing and daily operations are all in it. The Pro add-on isn't on sale yet. Its list is under <a href=\"#plans\">Core &amp; Pro</a>, and nothing outside that list needs it. Your AI assistant subscription and an X subscription (publishing needs Media Studio) may have their own costs or limits; this project does not promise free or unlimited use.",
     q8: "Does it handle comments, messages and stats? What about TikTok?", a8: "It can read and reply to comments, like and save works, show @ mentions, read and send direct messages on Douyin, Instagram and X (Bilibili hasn't been tested live), and show work stats with a short scan summary. Full operations reports are in the Pro add-on. What's available differs by platform: see the <a href=\"#can\">capability table</a>. Each action covers only the single item you authorized, and nothing is sent in bulk. TikTok support is paused.",
-    q9: "Is it ready for real releases?", a9: "This is 0.17.0 alpha, still in testing. All five platforms have real public posts on record, but sign-ins expire, platforms may ask for verification at any time, and long unattended runs have not been validated. The first time, you can run a dry run (<code>--dry-run</code>) to review the plan before publishing for real.",
+    q9: "Is it ready for real releases?", a9: "This is 0.17.1 alpha, still in testing. All five platforms have real public posts on record, but sign-ins expire, platforms may ask for verification at any time, and long unattended runs have not been validated. The first time, you can run a dry run (<code>--dry-run</code>) to review the plan before publishing for real.",
     endTitle: "Free, open-source core. Help make it better.",
     endSub: "MIT licensed. Found a problem or want another platform? Open an issue on GitHub, and remove account details and private information first.",
     ctaGh: "View on GitHub", ctaIssue: "Report a problem",
     footIndie: "PublishOps CrossCast is an independent integration tool, not an official product of any video platform.",
-    footMeta: "MIT licensed. Current version 0.17.0 alpha.",
+    footMeta: "MIT licensed. Current version 0.17.1 alpha.",
     footNav: "Footer links", footDocs: "Docs", footReleases: "Releases", footTop: "Back to top",
     _title: "PublishOps CrossCast | One message. Every platform you choose.",
-    _desc: "PublishOps CrossCast (vpub): tell the AI assistant you already use one sentence, and it posts to Bilibili, YouTube, Douyin, Instagram and X. The same file isn't sent twice, an interrupted upload picks up its original task, and a post only counts once it's read back from the platform. MIT-licensed core, 0.17.0 alpha.",
+    _desc: "PublishOps CrossCast (vpub): tell the AI assistant you already use one sentence, and it posts to Bilibili, YouTube, Douyin, Instagram and X. The same file isn't sent twice, an interrupted upload picks up its original task, and a post only counts once it's read back from the platform. MIT-licensed core, 0.17.1 alpha.",
     _proOpen: "About the Pro add-on",
     _copied: "Copied", _copyFail: "Copy failed. The text is selected; press Ctrl+C (⌘C on Mac) to copy it.", _copyErr: "Copy failed"
   };
@@ -472,6 +472,7 @@
   var langBtns = document.querySelectorAll("button[data-lang]");
   var docLinks = document.querySelectorAll("a[data-doc]");
   var descMeta = document.querySelector('meta[name="description"]');
+  var consoleShot = document.getElementById("consoleShot");
   var toast = document.getElementById("toast");
   var proCta = document.getElementById("proCta");
   var proUrl = /^https:\/\/[^\s"'<>]+$/.test(SITE_CONFIG.proUrl || "") ? SITE_CONFIG.proUrl : "";
@@ -525,6 +526,7 @@
     root.lang = lang;
     document.title = t("_title");
     if (descMeta) descMeta.content = t("_desc");
+    if (consoleShot) consoleShot.src = lang === "en" ? "console-en.png" : "console-zh.png";
     docLinks.forEach(function (a) { a.href = DOCS[lang]; });
     langBtns.forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-lang") === lang)); });
     if (save) {
