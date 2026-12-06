@@ -13,7 +13,8 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
-from video_publisher import browser_backends, browser_forms
+from video_publisher import audit_export, browser_backends, browser_forms
+from video_publisher.core import Ledger
 from shared_chrome import ChromeCase, async_playwright
 
 OWNER = "me"
@@ -274,6 +275,36 @@ class WordsAndReasonsTests(unittest.TestCase):
         self.assertEqual((True, None), browser_backends.douyin_confirmed({"id": OURS, "title": TITLE, "expected_text": TITLE}, found, {}))
         self.assertEqual((False, "title_mismatch"),
                          browser_backends.douyin_confirmed({"id": OURS, "title": TITLE, "expected_text": "Edited title"}, found, {}))
+
+
+class ExportTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        env = patch.dict(os.environ, {"VPUB_HOME": temp.name})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def exported(self, receipt):
+        ledger = Ledger()
+        try:
+            key = ledger.claim("douyin", "default", "a" * 64, {"receipt": receipt, "options": {"account": "default", "method": "browser"}})
+            ledger.save(key, receipt["state"], {"receipt": receipt, "options": {"account": "default", "method": "browser"}})
+        finally:
+            ledger.close()
+        return audit_export.export_data()["publications"][0]["readback"]
+
+    def test_why_a_read_back_stayed_pending_and_how_far_it_read_reach_the_export(self):
+        said = self.exported({"state": "SUBMITTED_UNVERIFIED", "title": "PRIVATE title", "readback_reason": "card_not_found_within_bound", "readback_cards_read": 60})
+        self.assertEqual(("card_not_found_within_bound", 60), (said["reason"], said["cards_read"]))
+        self.assertNotIn("PRIVATE", json.dumps(said))
+
+    def test_only_its_own_words_and_counts_pass(self):
+        said = self.exported({"state": "SUBMITTED_UNVERIFIED", "readback_reason": "PRIVATE https://example.org/x", "readback_cards_read": -1})
+        self.assertEqual(("other", None), (said["reason"], said["cards_read"]))
+
+    def test_the_export_knows_every_reason_the_read_back_gives(self):
+        self.assertEqual(set(browser_backends.DOUYIN_READ_BACK_SAYS), audit_export.READ_BACK_REASONS)
 
 
 if __name__ == "__main__":
