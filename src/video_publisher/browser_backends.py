@@ -338,9 +338,10 @@ async def douyin_card_status(card):
 
 
 async def douyin_card_under_review(page, title):
-    """Whether the one card with this title says Douyin is still reviewing it. A field run's chapters waited on such a card and only ever said TimeoutError."""
-    cards = page.locator(DOUYIN_CARD).filter(has_text=title)
-    return await cards.count() == 1 and '审核中' in await douyin_card_status(cards)
+    """Whether the one card with this title says Douyin is still reviewing it. A field run's chapters waited on such a card and only ever said TimeoutError.
+    The card is told by its title node, by the same rule as every other look for it (douyin_card_has)."""
+    cards = await douyin_cards_where(page, lambda words: douyin_card_has(title, words))
+    return len(cards) == 1 and '审核中' in await douyin_card_status(cards[0])
 
 
 # Douyin can make an #topic or @name in a caption a link of its own, and #tags typed one after another can then sit side by side, with no space
@@ -356,6 +357,15 @@ def douyin_card_words(text):
     and nowhere, must not read the same."""
     unmarked = ''.join(c for c in unicodedata.normalize('NFC', text or '') if unicodedata.category(c) != 'Cf')
     return normalize(DOUYIN_BETWEEN_LINKS.sub(r'\1', unmarked))
+
+
+def douyin_card_has(title, shown):
+    """Whether a card's title node, which goes on to hold the caption, holds this title, with both read by douyin_card_words. Every look
+    for a card by its title goes through here. A read-back used to find a card with its spacing evened out and then hold it to its words as
+    they came, so a card showing a no-break space in its title could be taken for the upload's and then refused. The owner's second round
+    saw public posts that were on the list stay SUBMITTED_UNVERIFIED, and this was one way that could happen."""
+    wanted = douyin_card_words(title)
+    return bool(wanted) and wanted in douyin_card_words(shown)
 
 
 def where_words_part(wanted, shown):
@@ -467,15 +477,20 @@ def douyin_card_says(title, caption):
     return {douyin_card_words(title + ' ' + caption), douyin_card_words(title + ' ' + re.sub(r'\s*\n\s*', ' *', caption.strip()))}
 
 
-async def douyin_cards_saying(page, wanted):
-    """The cards with a title node saying one of these. A card with more than one counts if any of them does, so a count of what was already there can't come out low."""
+async def douyin_cards_where(page, says):
+    """The cards with a title node whose words, as douyin_card_words reads them, `says` takes. A card with more than one counts if any of them does."""
     cards = []
     for card in await page.locator(DOUYIN_CARD).all():
         for name in await card.locator(DOUYIN_NAME).all():
-            if douyin_card_words(await name.inner_text()) in wanted:
+            if says(douyin_card_words(await name.inner_text())):
                 cards.append(card)
                 break
     return cards
+
+
+async def douyin_cards_saying(page, wanted):
+    """The cards with a title node saying one of these. A card with more than one counts if any of them does, so a count of what was already there can't come out low."""
+    return await douyin_cards_where(page, lambda words: words in wanted)
 
 
 async def douyin_cards_titled(page, title, caption=''):
@@ -1143,7 +1158,7 @@ async def verify(page, platform, identity, receipt):
             matches = await x_new_posts(page, identity, receipt, wait_for_player=True)
         else:
             matches = douyin_new_works(platform, receipt, [v for k,v in found.items() if k not in receipt['before_ids'] and
-                                                         receipt.get('title') and normalize(receipt['title']) in normalize(v['text'])])
+                                                         receipt.get('title') and douyin_card_has(receipt['title'], v['text'])])
         if len(matches) == 1:
             receipt = {**receipt, 'id':matches[0]['id'], 'url':matches[0]['url']}
             if platform == 'x':
@@ -1210,7 +1225,7 @@ async def verify(page, platform, identity, receipt):
         if platform == 'x' and present and receipt.get('final_submit_attempted'):
             present = await x_post_reads_as_this_upload(page, receipt)
     if platform == 'douyin' and receipt.get('expected_text'):
-        present = present and receipt['expected_text'] in found.get(str(receipt['id']), {}).get('text', '')
+        present = present and douyin_card_has(receipt['expected_text'], found.get(str(receipt['id']), {}).get('text', ''))
     if platform == 'douyin' and present and receipt.get('visibility') == 'private' and 'expected_caption' in receipt:
         # Its card and its edit page are all there is to compare, so the whole text has to be right.
         present = type(receipt['id']) is str and douyin_card_words(found[receipt['id']]['text']) in douyin_card_says(receipt.get('title') or '', receipt['expected_caption'])
