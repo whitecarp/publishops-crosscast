@@ -38,3 +38,6 @@ B站復用 bili-cli；抖音官方開放平台有應用能力和授權要求，�
 
 來源： [X 網頁影片上傳](https://help.x.com/en/using-x/x-videos). 實作： [X 操作說明](X_GUIDE.md).
 
+## 存檔資料集
+
+可重現的工程資料集已存檔於 Zenodo。引用時請使用 DOI：[10.5281/zenodo.24758398](https://doi.org/10.5281/zenodo.24758398)。
