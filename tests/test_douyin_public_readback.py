@@ -185,9 +185,8 @@ class PublicReadBackTests(ChromeCase):
         self.assert_verified(await self.verify())
         self.assertEqual(1, len(self.loads))
 
-    async def test_the_read_after_publishing_is_not_made_again_to_confirm_it(self):
-        """The publish step reads the list, finds the new card's ID, and hands it to the read-back, which went and loaded the whole list again."""
-        self.show()
+    def published(self):
+        """The publish step's attempt right after its one press, as much of it as browser_forms.finish reads and writes."""
         receipt = {"identity": OWNER, "title": TITLE, "expected_text": TITLE, "expected_caption": CAPTION, "visibility": "public",
                    "final_submit_attempted": True, "final_presses": 1, "before_ids": self.before(), "same_title_cards_before": 0}
 
@@ -201,9 +200,28 @@ class PublicReadBackTests(ChromeCase):
             def save(self, **changes):
                 self.receipt.update(changes)
                 return dict(self.receipt)
-        tx = Tx()
-        result = await browser_forms.finish(self.page, tx, self.before())
+        return Tx()
+
+    async def test_the_read_after_publishing_is_not_made_again_to_confirm_it(self):
+        """The publish step reads the list, finds the new card's ID, and hands it to the read-back, which went and loaded the whole list again."""
+        self.show()
+        result = await browser_forms.finish(self.page, self.published(), self.before())
         self.assert_verified(result)
+        self.assertEqual(1, len(self.loads))
+
+    async def test_the_read_after_publishing_holds_its_card_to_the_same_words_rule(self):
+        """The publish step looked for its new card by the title's words as they came, so a card showing a no-break space in its title
+        wasn't found there, and the attempt ended readback_pending after eight loads of the list until a later vpub verify confirmed it."""
+        self.show(words=f"Round 2&nbsp;test {CAPTION}")
+        result = await browser_forms.finish(self.page, self.published(), self.before())
+        self.assert_verified(result)
+        self.assertEqual(1, len(self.loads))
+
+    async def test_the_read_after_publishing_finds_a_card_under_review_by_the_same_words_rule(self):
+        self.show(ours=False, extra=['<div class="video-card-content-1"><div class="info-title-text-1">Round 2&nbsp;test ' + CAPTION
+                                     + "</div><span>审核中</span></div>"])
+        result = await browser_forms.finish(self.page, self.published(), self.before())
+        self.assertEqual(("SUBMITTED_UNVERIFIED", "platform_review", "UNDER_REVIEW"), (result["state"], result["phase"], result["platform_status"]))
         self.assertEqual(1, len(self.loads))
 
     async def test_a_list_another_command_read_is_not_used_to_confirm_a_work(self):
