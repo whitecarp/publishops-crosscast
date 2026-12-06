@@ -101,11 +101,13 @@ class PublicReadBackTests(ChromeCase):
     def before(self, older=5):
         return [f"72000000000000001{at:02d}" for at in range(older)]
 
+    def receipt(self, **changes):
+        return {"identity": OWNER, "title": TITLE, "expected_text": TITLE, "expected_caption": CAPTION, "visibility": "public",
+                "final_submit_attempted": True, "final_presses": 1, "before_ids": self.before(), "same_title_cards_before": 0,
+                "state": "SUBMITTED_UNVERIFIED", "started_at": (datetime.now(timezone.utc) - timedelta(minutes=30)).isoformat(), **changes}
+
     async def verify(self, **changes):
-        receipt = {"identity": OWNER, "title": TITLE, "expected_text": TITLE, "expected_caption": CAPTION, "visibility": "public",
-                   "final_submit_attempted": True, "final_presses": 1, "before_ids": self.before(), "same_title_cards_before": 0,
-                   "state": "SUBMITTED_UNVERIFIED", "started_at": (datetime.now(timezone.utc) - timedelta(minutes=30)).isoformat(), **changes}
-        return await browser_backends.verify(self.page, "douyin", OWNER, receipt)
+        return await browser_backends.verify(self.page, "douyin", OWNER, self.receipt(**changes))
 
     def assert_verified(self, result):
         self.assertEqual(("SUBMISSION_VERIFIED", OURS), (result["state"], result.get("id")), result.get("note"))
@@ -203,6 +205,14 @@ class PublicReadBackTests(ChromeCase):
         result = await browser_forms.finish(self.page, tx, self.before())
         self.assert_verified(result)
         self.assertEqual(1, len(self.loads))
+
+    async def test_a_list_another_command_read_is_not_used_to_confirm_a_work(self):
+        """Only the command that read the list uses that read again. A vpub verify after a vpub works reads the list for itself."""
+        self.show()
+        await browser_backends.execute(self.page, "douyin", OWNER, {"action": "works"})
+        result = await browser_backends.execute(self.page, "douyin", OWNER, {"action": "verify", "receipt": self.receipt(id=OURS)})
+        self.assert_verified(result)
+        self.assertEqual(2, len(self.loads))
 
     # Saying why.
 
