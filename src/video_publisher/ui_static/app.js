@@ -994,13 +994,25 @@
     blocks.push(h('div', { class: 'block' }, h('h3', null, t('d_key')), h('p', { class: 'key' }, item.key)));
     blocks.push(h('p', { class: 'note block' }, t('not_run_note')));
     slip.replaceChildren(...blocks.filter(Boolean));
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) {
+      if (trigger && document.activeElement !== trigger) trigger.focus({ preventScroll: true });
+      dialog.showModal();
+    }
     document.getElementById('receipt-close').focus({ preventScroll: true });
     dialog.querySelector('.slip-paper').scrollTop = 0;
   }
   document.getElementById('receipt-close').addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
-  dialog.addEventListener('close', () => { if (opener && document.body.contains(opener)) opener.focus(); opener = null; });
+  dialog.addEventListener('close', () => {
+    const target = opener;
+    opener = null;
+    if (target && document.body.contains(target)) {
+      const current = document.activeElement;
+      if (!current || current === document.body || current === document.documentElement || dialog.contains(current)) {
+        target.focus();
+      }
+    }
+  });
 
   /* ---------- Preflight composer ---------- */
 

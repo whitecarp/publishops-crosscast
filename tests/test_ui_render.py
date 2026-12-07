@@ -167,8 +167,12 @@ class ConsoleInChrome(ChromeCase):
         self.assertEqual("receipt-close", await page.evaluate("() => document.activeElement.id"))
         self.assertIn("vpub resume ", await page.inner_text("#receipt-body"))
         await page.keyboard.press("Escape")
-        await page.wait_for_function("() => document.activeElement && document.activeElement.dataset.state === 'PREPARATION_INCOMPLETE'")
+        await page.wait_for_function(
+            "() => !document.getElementById('receipt').open && document.activeElement && document.activeElement.dataset.state === 'PREPARATION_INCOMPLETE'"
+        )
+        await page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => resolve()))")
         await page.keyboard.press("Shift+Tab")
+        await page.wait_for_function("() => document.activeElement && document.activeElement.dataset.state === 'SUBMITTED_UNVERIFIED'")
         self.assertEqual("SUBMITTED_UNVERIFIED", await page.evaluate("() => document.activeElement.dataset.state"))
         self.assert_clean(server)
 
